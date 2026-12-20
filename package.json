@@ -1,0 +1,49 @@
+{
+    "name": "project",
+    "version": "1.0.0",
+    "description": "",
+    "main": "index.js",
+    "scripts": {
+        "test": "tsc --outDir .next/unit --target es2020 --module commonjs --skipLibCheck src/lib/accounting.ts && node --test tests/accounting.test.cjs",
+        "dev": "next dev",
+        "build": "next build",
+        "postbuild": "node scripts/build-worker.cjs",
+        "db:start": "node scripts/local-db.cjs",
+        "db:stop": "node scripts/local-db.cjs stop",
+        "test:sync": "node --env-file=.env.local tests/sync.cjs",
+        "start": "next start",
+        "typecheck": "tsc --noEmit",
+        "format": "prettier --write src",
+        "format:check": "prettier --check src",
+        "check": "npm run typecheck && npm test && npm run format:check"
+    },
+    "keywords": [],
+    "author": "",
+    "license": "ISC",
+    "type": "commonjs",
+    "dependencies": {
+        "@hookform/resolvers": "^7.0.21",
+        "bootstrap": "^5.3.9",
+        "date-fns": "^4.4.0",
+        "dexie": "^4.4.7",
+        "dexie-react-hooks": "^4.4.0",
+        "lucide-react": "^1.93.0",
+        "next": "^15.5.31",
+        "pg": "^8.23.1",
+        "react": "^18.3.1",
+        "react-dom": "^18.3.1",
+        "react-hook-form": "^7.93.0",
+        "sonner": "^2.0.8",
+        "xlsx": "^0.18.5",
+        "zod": "^4.6.7"
+    },
+    "devDependencies": {
+        "@types/node": "^22.20.8",
+        "@types/pg": "^8.23.1",
+        "@types/react": "^18.3.33",
+        "@types/react-dom": "^18.3.7",
+        "playwright-core": "^1.66.1",
+        "prettier": "^3.10.3",
+        "typescript": "^5.9.3"
+    }
+}

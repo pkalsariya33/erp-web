@@ -1,0 +1,37 @@
+'use client';
+
+import type { Entry, Year } from '@/types/records';
+import { formatMoney } from '@/lib/utils/format';
+
+export function FinancialYearsPage({ years, entries }: { years: Year[]; entries: Entry[] }) {
+    return (
+        <>
+            <h1 className="title">જૂના નાણાકીય વર્ષ</h1>
+            <div className="panel">
+                <div className="financial-year-row d-grid align-items-center gap-2 text-start pb-3">
+                    <b>વર્ષ</b>
+                    <b className="text-center">વ્યવહારો</b>
+                    <b className="text-end">પ્રારંભિક બેલેન્સ</b>
+                </div>
+                {years.map((y) => (
+                    <div
+                        className="financial-year-row d-grid align-items-center gap-2 text-start"
+                        key={y.id}
+                        style={{ padding: '14px 0', borderBottom: '1px solid #e8eee9' }}
+                    >
+                        <span>
+                            {y.label} {y.active && <span className="tag">સક્રિય</span>}
+                        </span>
+                        <span className="text-center">
+                            {entries.filter((e) => e.yearId === y.id).length}
+                        </span>
+                        <span className="text-end">{formatMoney(y.opening)}</span>
+                    </div>
+                ))}
+                <p className="sub">
+                    વર્ષ બંધ અને બેલેન્સ આગળ લઈ જવાની સુવિધા ખાતરીપૂર્વક પુષ્ટિ લીધા પછી જ ઉપલબ્ધ થશે.
+                </p>
+            </div>
+        </>
+    );
+}

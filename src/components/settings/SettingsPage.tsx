@@ -1,0 +1,58 @@
+'use client';
+
+import { PageHeading } from '@/components/common/PageHeading';
+import { useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { toast } from 'sonner';
+import { db, saveDepartment } from '@/lib/db';
+import type { Year } from '@/types/records';
+import { StorageSummary } from './StorageSummary';
+import { SyncSettings } from './SyncSettings';
+
+export function SettingsPage({ year }: { year: Year | undefined }) {
+    const [busy, setBusy] = useState(false);
+    const info = useLiveQuery(() => db.syncInfo.get('book'), []);
+    const department = useLiveQuery(
+        async () => String((await db.settings.get('department'))?.value ?? ''),
+        [],
+    );
+
+    return (
+        <>
+            <PageHeading title="સેટિંગ્સ">
+                <button type="submit" form="sync-settings" className="btn" disabled={busy}>
+                    {info?.enabled ? 'કી ફરી આપો' : 'સર્વર જોડો'}
+                </button>
+                <button type="submit" form="department-settings" className="btn">
+                    સાચવો
+                </button>
+            </PageHeading>
+            <StorageSummary />
+            <SyncSettings info={info} setBusy={setBusy} />
+            <div className="panel">
+                <form
+                    id="department-settings"
+                    action={async (f) => {
+                        await saveDepartment(String(f.get('department')));
+                        toast.success('સેટિંગ્સ સાચવાઈ');
+                    }}
+                >
+                    <label>
+                        વિભાગનું નામ
+                        <input
+                            key={department}
+                            className="form-control info-style"
+                            name="department"
+                            defaultValue={department}
+                        />
+                    </label>
+                    <p className="sub">સક્રિય નાણાકીય વર્ષ: {year?.label ?? '—'}</p>
+                </form>
+                <hr />
+                <p className="sub">
+                    ડેટા આ બ્રાઉઝરના IndexedDB માં રહે છે. સર્વર જોડ્યા પછી ફેરફારો આપમેળે સિંક થાય છે.
+                </p>
+            </div>
+        </>
+    );
+}

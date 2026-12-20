@@ -1,0 +1,6 @@
+.next/
+.local/
+node_modules/
+public/sw.js
+next-env.d.ts
+package-lock.json
