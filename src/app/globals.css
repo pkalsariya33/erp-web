@@ -175,6 +175,14 @@ select {
     background: #fff;
 }
 
+.top .language-select {
+    width: auto;
+    flex-shrink: 0;
+    color: var(--brand);
+    border-color: var(--line);
+    cursor: pointer;
+}
+
 .top-title {
     display: grid;
     gap: 1px;
@@ -1037,7 +1045,7 @@ th[aria-sort] .table-sort {
 @media (max-width: 575.98px) {
     .top {
         display: grid;
-        grid-template-columns: 42px 1fr;
+        grid-template-columns: 42px minmax(0, 1fr) auto;
         gap: 8px;
     }
 

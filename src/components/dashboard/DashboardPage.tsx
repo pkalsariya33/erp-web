@@ -1,17 +1,21 @@
 'use client';
 
+import { useTranslation } from '@/components/layout/language';
 import type { Account, Entry, Year } from '@/types/records';
 import { formatMoney } from '@/lib/utils/format';
-import { EntryTable } from '@/components/common/EntryTable';
 
 export function DashboardPage({
     active,
+    opening,
+    count,
     accounts,
     rows,
     receipts,
     payments,
     closing,
 }: {
+    count: number;
+    opening: number;
     active: Year | undefined;
     accounts: Account[];
     rows: Entry[];
@@ -19,16 +23,19 @@ export function DashboardPage({
     payments: number;
     closing: number;
 }) {
+    const t = useTranslation();
     return (
         <>
-            <h1 className="title">ડેશબોર્ડ</h1>
-            <div className="sub">નાણાકીય વર્ષ {active?.label}</div>
+            <h1 className="title">{t('ડેશબોર્ડ')}</h1>
+            <div className="sub">
+                {t('નાણાકીય વર્ષ')} {active?.label}
+            </div>
             <div className="cards">
                 {[
-                    ['પ્રારંભિક સિલક', formatMoney(active?.opening ?? 0)],
-                    ['કુલ આવક', formatMoney(receipts)],
-                    ['કુલ જાવક', formatMoney(payments)],
-                    ['અંતિમ સિલક', formatMoney(closing)],
+                    [t('પ્રારંભિક સિલક'), formatMoney(opening)],
+                    [t('કુલ આવક'), formatMoney(receipts)],
+                    [t('કુલ જાવક'), formatMoney(payments)],
+                    [t('અંતિમ સિલક'), formatMoney(closing)],
                 ].map(([a, b]) => (
                     <div className="card" key={a}>
                         <small>{a}</small>
@@ -38,19 +45,16 @@ export function DashboardPage({
             </div>
             <div className="cards">
                 {[
-                    ['ખાતા', accounts.length],
-                    ['વ્યવહારો', rows.length],
-                    ['નાણાકીય વર્ષ', active?.label ?? '—'],
-                    ['રેકોર્ડિંગ સ્થિતિ', 'ચાલુ'],
+                    [t('ખાતા'), accounts.length],
+                    [t('વ્યવહારો'), rows.length + count],
+                    [t('નાણાકીય વર્ષ'), active?.label ?? '—'],
+                    [t('રેકોર્ડિંગ સ્થિતિ'), t('ચાલુ')],
                 ].map(([a, b]) => (
                     <div className="card" key={String(a)}>
                         <small>{a}</small>
                         <strong>{b}</strong>
                     </div>
                 ))}
-            </div>
-            <div className="panel pb-0">
-                <EntryTable rows={rows} accounts={accounts} />
             </div>
         </>
     );

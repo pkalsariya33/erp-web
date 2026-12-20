@@ -1,0 +1,180 @@
+.trade {
+    color: #263653;
+    font-size: 14px;
+    min-width: 0;
+}
+.trade .panel,
+.trade.panel,
+.panel:has(.trade-chart) {
+    margin-top: 16px;
+}
+.trade-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+    gap: 16px;
+    align-items: flex-end;
+}
+.trade label {
+    display: grid;
+    gap: 7px;
+    font-weight: 600;
+    color: #52617c;
+    font-size: 13px;
+}
+.trade input,
+.trade select {
+    box-sizing: border-box;
+    background: white;
+    color: #203357;
+    padding: 9px 11px;
+    min-width: 0;
+    width: 100%;
+    border: 1px solid #dbe1ec;
+    border-radius: 7px;
+    min-height: 42px;
+    font: inherit;
+}
+.trade input:focus,
+.trade select:focus {
+    outline: 3px solid #5163ec1c;
+    border-color: #5365e7;
+}
+.trade-tabs {
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    margin: 12px 0 18px;
+}
+.trade-tabs > select,
+.trade-tabs > input,
+.trade .between > input,
+.trade .panel > select {
+    width: auto;
+    max-width: 100%;
+}
+.trade .between {
+    flex-wrap: wrap;
+}
+.trade-line {
+    padding-top: 16px;
+    border-top: 1px solid #e1e7f0;
+    margin-top: 16px;
+}
+.trade .table td,
+.trade .table th {
+    white-space: nowrap;
+}
+.trade-statement {
+    margin: 12px 0;
+}
+.trade-statement > div {
+    display: flex;
+    justify-content: space-between;
+    padding: 13px;
+    border-bottom: 1px solid #ebeff5;
+    font-variant-numeric: tabular-nums;
+}
+.trade-statement > div:last-child {
+    background: #eff2ff;
+    color: #3243bd;
+    font-weight: 700;
+}
+.trade-chart {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    text-align: center;
+    color: #61708c;
+    font-size: 12px;
+    gap: 4px;
+    margin-top: 24px;
+    background: repeating-linear-gradient(
+        #e9edf5 0px,
+        #e9edf5 1px,
+        transparent 1px,
+        transparent 36px
+    );
+}
+.trade-chart > div > div {
+    height: 144px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 2px;
+    border-bottom: 1px solid #d2dbea;
+    margin-bottom: 6px;
+}
+.trade-chart i {
+    width: 28%;
+    max-width: 32px;
+    border-radius: 4px 4px 0 0;
+    background: #14af89;
+}
+.trade-chart i + i {
+    background: #ed6277;
+}
+.invoice {
+    max-width: 960px;
+    margin: 0 auto;
+    overflow: auto;
+}
+.invoice-line {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    padding: 14px 8px;
+    gap: 8px;
+    border-bottom: 1px solid #dee4ee;
+    min-width: 650px;
+    overflow-wrap: anywhere;
+    break-inside: avoid;
+}
+.invoice-line.cols-3 {
+    grid-template-columns: 2fr 1fr 1fr;
+    font-size: 20px;
+    color: #314bc4;
+    font-weight: bold;
+}
+.invoice-line.cols-7 {
+    grid-template-columns: 0.4fr 2fr 1fr 1fr 1fr 1fr 1.3fr;
+}
+.invoice-line:nth-child(6),
+.invoice-line:nth-last-child(3) {
+    font-weight: 700;
+    background: #eef2ff;
+}
+.invoice-line span:last-child {
+    text-align: right;
+}
+@media (max-width: 680px) {
+    .top:has(.language-select + button) {
+        grid-template-columns: 42px 1fr auto auto;
+    }
+    .top:has(.language-select + button) .top-title {
+        display: none;
+    }
+    .top:has(.language-select + button) .language-select {
+        grid-column: 3;
+    }
+    .trade-tabs > * {
+        flex-grow: 1;
+    }
+    .trade-chart {
+        gap: 1px;
+    }
+}
+@media print {
+    .content:has(.invoice) > :not(.invoice) {
+        display: none !important;
+    }
+    .trade .table td,
+    .trade .table th {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    .invoice {
+        overflow: visible;
+    }
+    .invoice-line {
+        min-width: 0;
+    }
+}

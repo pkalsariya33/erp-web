@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslation } from '@/components/layout/language';
 import { PageHeading } from '@/components/common/PageHeading';
 import { summarizeEntries } from '@/lib/accounting';
 
@@ -10,15 +11,16 @@ import type { Account, Entry } from '@/types/records';
 import { formatMoney } from '@/lib/utils/format';
 
 export function AccountsPage({ accounts, entries }: { accounts: Account[]; entries: Entry[] }) {
+    const t = useTranslation();
     return (
         <>
-            <PageHeading title="ખાતા વ્યવસ્થાપન">
+            <PageHeading title={t('ખાતા વ્યવસ્થાપન')}>
                 <button type="submit" form="add-account-form" className="btn">
-                    ખાતું ઉમેરો
+                    {t('ખાતું ઉમેરો')}{' '}
                 </button>
             </PageHeading>
             <div className="panel pb-0">
-                <h3>નવું ખાતું</h3>
+                <h3>{t('નવું ખાતું')}</h3>
                 <form
                     id="add-account-form"
                     className="mb-3"
@@ -30,32 +32,32 @@ export function AccountsPage({ accounts, entries }: { accounts: Account[]; entri
                                 category: String(f.get('category')),
                                 opening: Math.round(Number(f.get('opening') || 0) * 100),
                             });
-                            toast.success('ખાતું બનાવ્યું');
+                            toast.success(t('ખાતું બનાવ્યું'));
                         } catch {
-                            toast.error('ખાતું સાચવી શકાયું નહીં');
+                            toast.error(t('ખાતું સાચવી શકાયું નહીં'));
                         }
                     }}
                 >
                     <div className="inputs">
                         <label>
-                            ખાતા કોડ
+                            {t('ખાતા કોડ')}{' '}
                             <input className="form-control info-style" name="code" required />
                         </label>
                         <label>
-                            ખાતાનું નામ
+                            {t('ખાતાનું નામ')}{' '}
                             <input className="form-control info-style" name="name" required />
                         </label>
                         <label>
-                            વર્ગ
+                            {t('વર્ગ')}{' '}
                             <select className="form-select info-style" name="category">
-                                <option>સામાન્ય</option>
-                                <option>આવક</option>
-                                <option>ખર્ચ</option>
-                                <option>જમા</option>
+                                <option value="સામાન્ય">{t('સામાન્ય')}</option>
+                                <option value="આવક">{t('આવક')}</option>
+                                <option value="ખર્ચ">{t('ખર્ચ')}</option>
+                                <option value="જમા">{t('જમા')}</option>
                             </select>
                         </label>
                         <label>
-                            પ્રારંભિક બેલેન્સ ₹
+                            {t('પ્રારંભિક બેલેન્સ ₹')}{' '}
                             <input
                                 className="form-control info-style"
                                 name="opening"
@@ -76,14 +78,14 @@ export function AccountsPage({ accounts, entries }: { accounts: Account[]; entri
                             total: summarizeEntries(transactions, account.opening).closing,
                         };
                     })}
-                    emptyMessage={'ખાતું ઉમેરવાથી શરૂઆત કરો'}
+                    emptyMessage={t('ખાતું ઉમેરવાથી શરૂઆત કરો')}
                     columns={[
-                        { header: 'કોડ', render: (a) => a.code },
-                        { header: 'ખાતું', render: (a) => a.name },
-                        { header: 'વર્ગ', render: (a) => a.category },
-                        { header: 'વ્યવહાર', render: (a) => a.count },
+                        { header: t('કોડ'), render: (a) => a.code },
+                        { header: t('ખાતું'), render: (a) => a.name },
+                        { header: t('વર્ગ'), render: (a) => t(a.category) },
+                        { header: t('વ્યવહાર'), render: (a) => a.count },
                         {
-                            header: 'બેલેન્સ',
+                            header: t('બેલેન્સ'),
                             amount: true,
                             sortValue: (a) => a.total,
                             render: (a) => formatMoney(a.total),

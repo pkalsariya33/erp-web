@@ -1,10 +1,12 @@
 'use client';
 
 import Dexie, { type Table } from 'dexie';
+import { recordSchema, validateBook, type RecordRow } from './business';
 import type { Account, Audit, Entry, Year } from '@/types/records';
 import { rowKey, type Store, type SyncRow, type SyncInfo } from './sync/types';
 
 class CashDB extends Dexie {
+    business!: Table<RecordRow, string>;
     syncRows!: Table<SyncRow, string>;
     syncInfo!: Table<SyncInfo, string>;
     financialYears!: Table<Year>;
@@ -26,10 +28,31 @@ class CashDB extends Dexie {
             auditLogs: 'id,action,recordId,at',
         });
         this.version(2).stores({ syncRows: 'key,state', syncInfo: 'id' });
+        this.version(3).stores({ business: 'id,type' });
     }
 }
 
 export const db = new CashDB();
+export async function saveBusiness(input: RecordRow) {
+    const record = recordSchema.parse(input);
+    await db.transaction('rw', db.business, db.syncRows, async () => {
+        const rows = (await db.business.toArray()).filter((x) => x.id !== record.id);
+
+        if (
+            record.type === 'Bank accounts' &&
+            rows.some(
+                (x) =>
+                    x.type === 'Bank accounts' &&
+                    x.number === record.number &&
+                    x.ifsc === record.ifsc,
+            )
+        )
+            throw Error('Duplicate number');
+        validateBook([...rows, record]);
+        await db.business.put(record);
+        await markPending('business', record.id);
+    });
+}
 // Call inside the same transaction as the business write, including deletions.
 export async function markPending(store: Store, id: string) {
     const key = rowKey(store, id);

@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslation } from '@/components/layout/language';
 import { summarizeEntries } from '@/lib/accounting';
 import { exportReport } from './exportReport';
 import { useState } from 'react';
@@ -16,17 +17,18 @@ export function ReportsPage({
     accounts: Account[];
     opening: number;
 }) {
+    const t = useTranslation();
     const [month, setMonth] = useState('');
     const result = rows.filter((e) => !month || e.date.startsWith(month));
     const { receipts, payments } = summarizeEntries(result);
 
     return (
         <>
-            <h1 className="title">અહેવાલો</h1>
+            <h1 className="title">{t('અહેવાલો')}</h1>
             <div className="panel pb-0">
                 <div className="between">
                     <label>
-                        માસ
+                        {t('માસ')}{' '}
                         <input
                             className="form-control info-style"
                             type="month"
@@ -35,18 +37,18 @@ export function ReportsPage({
                         />
                     </label>
                     <button className="btn" onClick={() => window.print()}>
-                        છાપો / PDF
+                        {t('છાપો / PDF')}{' '}
                     </button>
                     <button
                         className="btn secondary"
-                        onClick={() => exportReport(result, accounts)}
+                        onClick={() => exportReport(result, accounts, t)}
                     >
-                        Excel નિકાસ
+                        {t('Excel નિકાસ')}{' '}
                     </button>
                 </div>
                 <p className="balance-summary">
-                    પ્રારંભિક સિલક {formatMoney(opening)}　· આવક {formatMoney(receipts)}
-                    　· જાવક {formatMoney(payments)}
+                    {t('પ્રારંભિક સિલક')} {formatMoney(opening)}　{t('· આવક')} {formatMoney(receipts)}
+                    　{t('· જાવક')} {formatMoney(payments)}
                 </p>
                 <EntryTable rows={result} accounts={accounts} />
             </div>

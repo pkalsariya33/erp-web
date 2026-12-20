@@ -2,13 +2,13 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
     return {
-        name: 'ડિજિટલ રોજમેળ અને ખાતાવહી',
-        short_name: 'રોજમેળ',
+        name: 'Digital Cash Book and Ledger',
+        short_name: 'Cash Book',
         start_url: '/',
         display: 'standalone',
         background_color: '#ffffff',
         theme_color: '#3449c5',
-        lang: 'gu',
+        lang: 'en',
         icons: [192, 512].map((size) => ({
             src: '/icon-' + size + '.png',
             sizes: size + 'x' + size,

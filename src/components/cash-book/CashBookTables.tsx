@@ -1,3 +1,4 @@
+import { useTranslation } from '@/components/layout/language';
 import { Pencil, Trash2 } from 'lucide-react';
 import type { Account, Entry } from '@/types/records';
 import { DataTable } from '@/components/common/DataTable';
@@ -20,6 +21,7 @@ export function CashBookTables({
     edit,
     remove,
 }: CashBookTablesProps) {
+    const t = useTranslation();
     return (
         <div className="cash-spread">
             {(['receipt', 'payment'] as const).map((type) => {
@@ -30,21 +32,27 @@ export function CashBookTables({
                         <div className="cash-heading d-flex align-items-center justify-content-between gap-2">
                             {isReceipt ? (
                                 <>
-                                    જમા <span>કુલ આવક {formatMoney(receipts)}</span>
+                                    {t('જમા')}{' '}
+                                    <span>
+                                        {t('કુલ આવક')} {formatMoney(receipts)}
+                                    </span>
                                 </>
                             ) : (
                                 <>
-                                    ઉપાડ <span>કુલ જાવક {formatMoney(payments)}</span>
+                                    {t('ઉપાડ')}{' '}
+                                    <span>
+                                        {t('કુલ જાવક')} {formatMoney(payments)}
+                                    </span>
                                 </>
                             )}
                         </div>
                         <DataTable
                             rows={rows.filter((e) => e.type === type)}
-                            emptyMessage={isReceipt ? 'આવકની નોંધ નથી' : 'જાવકની નોંધ નથી'}
+                            emptyMessage={isReceipt ? t('આવકની નોંધ નથી') : t('જાવકની નોંધ નથી')}
                             columns={[
-                                { header: 'તારીખ', render: (e) => e.date },
+                                { header: t('તારીખ'), render: (e) => e.date },
                                 {
-                                    header: isReceipt ? 'જમા વિગત / ખાતું' : 'ઉપાડ વિગત / ખાતું',
+                                    header: isReceipt ? t('જમા વિગત / ખાતું') : t('ઉપાડ વિગત / ખાતું'),
                                     sortValue: (e) =>
                                         e.description +
                                         ' ' +
@@ -59,25 +67,25 @@ export function CashBookTables({
                                     ),
                                 },
                                 {
-                                    header: isReceipt ? 'પહોંચ નં.' : 'વાઉચર નં.',
+                                    header: isReceipt ? t('પહોંચ નં.') : t('વાઉચર નં.'),
                                     render: (e) => e.ref || '—',
                                 },
                                 {
-                                    header: 'રકમ ₹',
+                                    header: t('રકમ ₹'),
                                     sortValue: (e) => e.amount,
                                     amount: true,
                                     render: (e) => formatMoney(e.amount),
                                 },
                                 {
-                                    header: 'એક્શન',
+                                    header: t('એક્શન'),
                                     sortable: false,
                                     render: (e) => (
                                         <div className="d-print-none d-inline-flex gap-1">
                                             <button
                                                 type="button"
                                                 className="text-action p-2"
-                                                aria-label="ફેરફાર"
-                                                title="ફેરફાર"
+                                                aria-label={t('ફેરફાર')}
+                                                title={t('ફેરફાર')}
                                                 onClick={() => edit(e)}
                                             >
                                                 <Pencil size={16} aria-hidden="true" />
@@ -85,8 +93,8 @@ export function CashBookTables({
                                             <button
                                                 type="button"
                                                 className="text-action danger-text p-2"
-                                                aria-label="કાઢો"
-                                                title="કાઢો"
+                                                aria-label={t('કાઢો')}
+                                                title={t('કાઢો')}
                                                 onClick={() => remove(e)}
                                             >
                                                 <Trash2 size={16} aria-hidden="true" />

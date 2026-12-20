@@ -1,18 +1,22 @@
 'use client';
 
+import { useTranslation } from '@/components/layout/language';
 import { PageHeading } from '@/components/common/PageHeading';
 import { toast } from 'sonner';
 import { db, uid, markPending } from '@/lib/db';
 import { stores } from '@/lib/sync/types';
 import { lastExportKey } from './backupStatus';
+import { recordSchema, validateBook } from '@/lib/business';
 
 export function BackupPage() {
+    const t = useTranslation();
     const exportData = async () => {
         const data = {
             application: 'digital-cashbook',
             version: 1,
             backupDate: new Date().toISOString(),
             stores: {
+                business: await db.business.toArray(),
                 financialYears: await db.financialYears.toArray(),
                 ledgerAccounts: await db.ledgerAccounts.toArray(),
                 cashBookTransactions: await db.cashBookTransactions.toArray(),
@@ -33,7 +37,7 @@ export function BackupPage() {
         try {
             await db.settings.put({ id: lastExportKey, value: data.backupDate });
         } catch {
-            toast.warning('બેકઅપ બન્યું, પણ તેની તારીખ સાચવી શકાઈ નથી.');
+            toast.warning(t('બેકઅપ બન્યું, પણ તેની તારીખ સાચવી શકાઈ નથી.'));
         }
     };
     const restore = async (f: File) => {
@@ -41,11 +45,12 @@ export function BackupPage() {
             const d = JSON.parse(await f.text());
 
             if (d.application !== 'digital-cashbook' || d.version !== 1 || !d.stores)
-                throw Error('અમાન્ય બેકઅપ');
-            if (!confirm('બેકઅપના રેકોર્ડ ઉમેરવા માટે પુષ્ટિ કરો. સમાન IDના રેકોર્ડ બદલાઈ શકે છે.')) return;
+                throw Error(t('અમાન્ય બેકઅપ'));
+            if (!confirm(t('બેકઅપના રેકોર્ડ ઉમેરવા માટે પુષ્ટિ કરો. સમાન IDના રેકોર્ડ બદલાઈ શકે છે.'))) return;
             await db.transaction(
                 'rw',
                 [
+                    db.business,
                     db.financialYears,
                     db.ledgerAccounts,
                     db.cashBookTransactions,
@@ -56,6 +61,10 @@ export function BackupPage() {
                     db.syncRows,
                 ],
                 async () => {
+                    if (d.stores.business) {
+                        await db.business.bulkPut(recordSchema.array().parse(d.stores.business));
+                        validateBook(await db.business.toArray());
+                    }
                     await db.financialYears.bulkPut(d.stores.financialYears);
                     await db.ledgerAccounts.bulkPut(d.stores.ledgerAccounts);
                     await db.cashBookTransactions.bulkPut(d.stores.cashBookTransactions);
@@ -68,7 +77,7 @@ export function BackupPage() {
                     );
                     await db.auditLogs.bulkPut(d.stores.auditLogs);
                     for (const store of stores) {
-                        for (const row of d.stores[store]) {
+                        for (const row of d.stores[store] ?? []) {
                             if (store !== 'settings' || row.id === 'department')
                                 await markPending(store, row.id);
                         }
@@ -85,20 +94,20 @@ export function BackupPage() {
                     });
                 },
             );
-            toast.success('બેકઅપ પુનઃસ્થાપિત થયું');
+            toast.success(t('બેકઅપ પુનઃસ્થાપિત થયું'));
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : 'પુનઃસ્થાપન નિષ્ફળ');
+            toast.error(e instanceof Error ? t(e.message) : t('પુનઃસ્થાપન નિષ્ફળ'));
         }
     };
 
     return (
         <>
-            <PageHeading title="બેકઅપ અને પુનઃસ્થાપન">
+            <PageHeading title={t('બેકઅપ અને પુનઃસ્થાપન')}>
                 <button className="btn" onClick={exportData}>
-                    JSON બેકઅપ ડાઉનલોડ
+                    {t('JSON બેકઅપ ડાઉનલોડ')}{' '}
                 </button>
                 <label className="btn secondary">
-                    JSON પુનઃસ્થાપિત કરો
+                    {t('JSON પુનઃસ્થાપિત કરો')}{' '}
                     <input
                         className="form-control info-style"
                         type="file"
@@ -109,10 +118,13 @@ export function BackupPage() {
                 </label>
             </PageHeading>
             <div className="panel">
-                <p>બેકઅપમાં બધા નાણાકીય વર્ષો, ખાતાં, રોજમેળ, ખાતાવહી, સેટિંગ્સ અને ઓડિટ નોંધો શામેલ છે.</p>
+                <p>
+                    {t('બેકઅપમાં બધા નાણાકીય વર્ષો, ખાતાં, રોજમેળ, ખાતાવહી, સેટિંગ્સ અને ઓડિટ નોંધો શામેલ છે.')}
+                </p>
                 <p className="sub">
-                    પુનઃસ્થાપન પહેલાં JSON નું માળખું અને આવૃત્તિ તપાસાય છે. સમાન IDના રેકોર્ડ બદલાય શકે છે; પુષ્ટિ
-                    જરૂરી છે.
+                    {t(
+                        'પુનઃસ્થાપન પહેલાં JSON નું માળખું અને આવૃત્તિ તપાસાય છે. સમાન IDના રેકોર્ડ બદલાય શકે છે; પુષ્ટિ જરૂરી છે.',
+                    )}{' '}
                 </p>
             </div>
         </>

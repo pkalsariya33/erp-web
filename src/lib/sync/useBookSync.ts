@@ -1,9 +1,10 @@
+import type { Role } from '../access';
 import { useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/lib/db';
 import { syncBook } from './client';
 
-export function useBookSync(active: boolean) {
+export function useBookSync(active: boolean, role: Role) {
     const enabled = useLiveQuery(
         async () => active && (await db.syncInfo.get('book'))?.enabled,
         [active],
@@ -37,10 +38,10 @@ export function useBookSync(active: boolean) {
                         'khata-sync',
                         { ifAvailable: true },
                         async (lock) => {
-                            if (lock) await syncBook();
+                            if (lock) await syncBook(role);
                         },
                     );
-                else await syncBook();
+                else await syncBook(role);
             } catch (error) {
                 if (!stopped) console.error('Book sync failed', error);
             } finally {
@@ -61,5 +62,5 @@ export function useBookSync(active: boolean) {
             clearInterval(interval);
             events.forEach((event) => window.removeEventListener(event, run));
         };
-    }, [active, enabled, pending]);
+    }, [active, enabled, pending, role]);
 }

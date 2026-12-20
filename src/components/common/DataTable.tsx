@@ -6,7 +6,7 @@ import { defaultPageSize, visibleRows } from './tableSettings';
 import { usePrintMode, useTableViewport } from './useTableViewport';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 
-const collator = new Intl.Collator('gu-IN', { numeric: true });
+import { useLanguage } from '@/components/layout/language';
 
 type Column<T> = {
     header: string;
@@ -25,6 +25,8 @@ export function DataTable<T extends { id: string }>({
     columns: Column<T>[];
     emptyMessage: string;
 }) {
+    const language = useLanguage();
+    const collator = new Intl.Collator(language + '-IN', { numeric: true });
     const [sort, setSort] = useState<{ header: string; descending: boolean }>();
     const [page, setPage] = useState(1);
     const [size, setSize] = useState(defaultPageSize);

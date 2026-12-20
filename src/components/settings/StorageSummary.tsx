@@ -1,5 +1,6 @@
 'use client';
 
+import { useLanguage, useTranslation } from '@/components/layout/language';
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/lib/db';
@@ -19,6 +20,8 @@ function formatBytes(bytes: number) {
 }
 
 export function StorageSummary() {
+    const t = useTranslation();
+    const locale = useLanguage() + '-IN';
     const [estimate, setEstimate] = useState<StorageEstimate | null>();
     const lastExport = useLiveQuery(async () => {
         const record = await db.settings.get(lastExportKey);
@@ -45,13 +48,13 @@ export function StorageSummary() {
     const available =
         quota !== undefined && usage !== undefined ? Math.max(0, quota - usage) : undefined;
     const metrics = [
-        { label: 'કુલ સ્ટોરેજ', bytes: quota },
-        { label: 'વપરાયેલ સ્ટોરેજ', bytes: usage },
-        { label: 'ઉપલબ્ધ સ્ટોરેજ', bytes: available },
+        { label: t('કુલ સ્ટોરેજ'), bytes: quota },
+        { label: t('વપરાયેલ સ્ટોરેજ'), bytes: usage },
+        { label: t('ઉપલબ્ધ સ્ટોરેજ'), bytes: available },
     ];
 
     return (
-        <section aria-label="સ્ટોરેજ અને બેકઅપ">
+        <section aria-label={t('સ્ટોરેજ અને બેકઅપ')}>
             <div className="cards" aria-live="polite">
                 {metrics.map(({ label, bytes }) => (
                     <div className="card" key={label}>
@@ -61,22 +64,22 @@ export function StorageSummary() {
                                 ? formatBytes(bytes)
                                 : estimate === undefined
                                   ? '…'
-                                  : 'ઉપલબ્ધ નથી'}
+                                  : t('ઉપલબ્ધ નથી')}
                         </strong>
                     </div>
                 ))}
                 <div className="card backup-status">
-                    <small>બેકઅપ સ્થિતિ</small>
+                    <small>{t('બેકઅપ સ્થિતિ')}</small>
                     <strong>
                         {lastExport === undefined
                             ? '…'
                             : lastExport
-                              ? 'છેલ્લું JSON બેકઅપ બનાવ્યું'
-                              : 'બેકઅપની નોંધ નથી'}
+                              ? t('છેલ્લું JSON બેકઅપ બનાવ્યું')
+                              : t('બેકઅપની નોંધ નથી')}
                     </strong>
                     {lastExport && (
                         <time dateTime={lastExport}>
-                            {new Date(lastExport).toLocaleString('gu-IN', {
+                            {new Date(lastExport).toLocaleString(locale, {
                                 dateStyle: 'medium',
                                 timeStyle: 'short',
                             })}
@@ -87,13 +90,14 @@ export function StorageSummary() {
                         type="button"
                         onClick={() => navigateClientSide('/backup')}
                     >
-                        બેકઅપ પેજ ખોલો →
+                        {t('બેકઅપ પેજ ખોલો →')}{' '}
                     </button>
                 </div>
             </div>
             <p className="sub">
-                આ સાઇટ માટે બ્રાઉઝરે આપેલી સ્ટોરેજ મર્યાદા અને વપરાશ અંદાજિત છે. બેકઅપનો સમય ફાઇલ બનાવ્યાનો છે.
-                ડાઉનલોડ પૂર્ણ થયું છે કે નહીં તે તપાસો.
+                {t(
+                    'આ સાઇટ માટે બ્રાઉઝરે આપેલી સ્ટોરેજ મર્યાદા અને વપરાશ અંદાજિત છે. બેકઅપનો સમય ફાઇલ બનાવ્યાનો છે. ડાઉનલોડ પૂર્ણ થયું છે કે નહીં તે તપાસો.',
+                )}{' '}
             </p>
         </section>
     );

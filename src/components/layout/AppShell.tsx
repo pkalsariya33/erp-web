@@ -3,24 +3,46 @@
 import { useEffect, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import { menuItems } from './menu';
+import { LanguageContext, translator, type Language } from './language';
 import { navigateClientSide } from '@/lib/utils/navigation';
 import { initialize } from '@/lib/db';
 
 import { AppContent } from '@/components/AppContent';
 import { useBookSync } from '@/lib/sync/useBookSync';
+import { Gate, requestAccess } from '../auth/Access';
+import { allowed, type User } from '@/lib/access';
 
 export function AppShell() {
+    const [language, setLanguage] = useState<Language>('en');
+    const t = translator(language);
+    useEffect(() => {
+        document.documentElement.lang = language;
+        document.title = translator(language)('ડિજિટલ રોજમેળ અને ખાતાવહી');
+    }, [language]);
+    useEffect(() => {
+        try {
+            const saved = localStorage.getItem('rojmel.language');
+            if (saved === 'gu' || saved === 'hi') setLanguage(saved);
+        } catch {
+            // Keep the default when browser storage is disabled.
+        }
+    }, []);
     const [route, setRoute] = useState('/');
     const [startup, setStartup] = useState<'loading' | 'ready' | 'error'>('loading');
     const [startupError, setStartupError] = useState('');
     const [menuOpen, setMenuOpen] = useState(false);
+    const [status, setStatus] = useState<{ active: boolean; user: User | null }>();
+    const role = status?.user?.role ?? 'Admin';
     const authRoute = ['/login', '/forgot-password', '/verify-otp'].includes(route);
-    useBookSync(startup === 'ready' && !authRoute);
+    useBookSync(
+        startup === 'ready' && !authRoute && !!status && (!status.active || !!status.user),
+        role,
+    );
 
     const startDatabase = () => {
         setStartup('loading');
         setStartupError('');
-        initialize()
+        Promise.all([initialize(), requestAccess('status').then(setStatus)])
             .then(() => setStartup('ready'))
             .catch((error: unknown) => {
                 console.error('Database startup failed:', error);
@@ -31,90 +53,148 @@ export function AppShell() {
 
     useEffect(() => {
         startDatabase();
+        const check = () =>
+            requestAccess('status')
+                .then(setStatus)
+                .catch(() => setStatus({ active: true, user: null }));
+        const timer = setInterval(check, 60000);
+        addEventListener('focus', check);
 
         const syncRoute = () => setRoute(location.pathname);
 
         syncRoute();
         addEventListener('popstate', syncRoute);
 
-        return () => removeEventListener('popstate', syncRoute);
+        return () => {
+            removeEventListener('popstate', syncRoute);
+            clearInterval(timer);
+            removeEventListener('focus', check);
+        };
     }, []);
 
     if (startup === 'loading')
         return (
             <main className="startup-screen d-grid min-vh-100 p-4" aria-live="polite">
                 <span className="startup-spinner" />
-                <p>ડેટાબેઝ શરૂ થઈ રહ્યું છે…</p>
+                <p>{t('ડેટાબેઝ શરૂ થઈ રહ્યું છે…')}</p>
             </main>
         );
     if (startup === 'error')
         return (
             <main className="startup-screen d-grid min-vh-100 p-4" role="alert">
                 <section className="startup-card">
-                    <h1>ડેટા ખોલી શકાયા નથી</h1>
-                    <p>{startupError}</p>
-                    <p>Browserમાં આ site માટે IndexedDB ચાલુ છે તેની ખાતરી કરીને ફરી પ્રયત્ન કરો.</p>
+                    <h1>{t('ડેટા ખોલી શકાયા નથી')}</h1>
+                    <p>{t(startupError)}</p>
+                    <p>{t('Browserમાં આ site માટે IndexedDB ચાલુ છે તેની ખાતરી કરીને ફરી પ્રયત્ન કરો.')}</p>
                     <button className="btn mt-2" onClick={startDatabase}>
-                        ફરી પ્રયત્ન કરો
+                        {t('ફરી પ્રયત્ન કરો')}{' '}
                     </button>
                 </section>
             </main>
         );
-    if (authRoute) return <AppContent route={route} />;
+    const languagePicker = (
+        <select
+            className="info-style form-select language-select w-auto"
+            aria-label={t('ભાષા')}
+            value={language}
+            onChange={(event) => {
+                const next = event.target.value as Language;
+                setLanguage(next);
+                try {
+                    localStorage.setItem('rojmel.language', next);
+                } catch {
+                    // The selection still applies for this session.
+                }
+            }}
+        >
+            <option lang="gu" value="gu">
+                ગુજરાતી
+            </option>
+            <option lang="hi" value="hi">
+                हिन्दी
+            </option>
+            <option lang="en" value="en">
+                English
+            </option>
+        </select>
+    );
+    if (!status) return null;
 
     return (
-        <div className="shell min-vh-100 w-100">
-            {menuOpen && (
-                <button
-                    className="drawer-backdrop"
-                    aria-label="મેનુ બંધ કરો"
-                    onClick={() => setMenuOpen(false)}
-                />
-            )}
-            <aside className={menuOpen ? 'side open' : 'side'}>
-                <div className="brand">
-                    <span className="brand-mark">
-                        <BookOpen size={21} />
-                    </span>
-                    <span>
-                        <strong>રોજમેળ</strong>
-                    </span>
+        <LanguageContext.Provider value={language}>
+            <Gate status={status} picker={languagePicker} login={authRoute}>
+                <div className="shell min-vh-100 w-100" lang={language}>
+                    {menuOpen && (
+                        <button
+                            className="drawer-backdrop"
+                            aria-label={t('મેનુ બંધ કરો')}
+                            onClick={() => setMenuOpen(false)}
+                        />
+                    )}
+                    <aside className={menuOpen ? 'side open' : 'side'}>
+                        <div className="brand">
+                            <span className="brand-mark">
+                                <BookOpen size={21} />
+                            </span>
+                            <span>
+                                <strong>{t('રોજમેળ')}</strong>
+                            </span>
+                        </div>
+                        <nav className="nav flex-column flex-nowrap w-100">
+                            {menuItems
+                                .filter((m) => allowed(role, m.path))
+                                .map(({ icon: Icon, label, path }) => (
+                                    <a
+                                        key={path}
+                                        href={path}
+                                        className={route === path ? 'active' : ''}
+                                        onClick={(e) => {
+                                            e.preventDefault();
+                                            navigateClientSide(path);
+                                            setMenuOpen(false);
+                                        }}
+                                    >
+                                        <Icon size={18} strokeWidth={1.8} />
+                                        <span>{t(label)}</span>
+                                    </a>
+                                ))}
+                        </nav>
+                    </aside>
+                    <main className="main flex-fill">
+                        <header className="top">
+                            <button
+                                className="menu-toggle btn secondary d-lg-none"
+                                aria-label={t('મેનુ ખોલો')}
+                                onClick={() => setMenuOpen(!menuOpen)}
+                            >
+                                ☰
+                            </button>
+                            <div className="top-title">
+                                <b>{t('ડિજિટલ રોજમેળ અને ખાતાવહી')}</b>
+                            </div>
+                            {languagePicker}
+                            {status.user && (
+                                <button
+                                    className="btn secondary"
+                                    title={status.user.name + ' · ' + t(status.user.role)}
+                                    onClick={async () => {
+                                        await requestAccess('logout');
+                                        location.replace('/login');
+                                    }}
+                                >
+                                    {t('Sign out')}
+                                </button>
+                            )}
+                        </header>
+                        <section className="content w-100 mx-auto">
+                            <AppContent
+                                key={route + role}
+                                route={allowed(role, route) && !authRoute ? route : '/'}
+                            />
+                        </section>
+                    </main>
                 </div>
-                <nav className="nav flex-column flex-nowrap w-100">
-                    {menuItems.map(({ icon: Icon, label, path }) => (
-                        <a
-                            key={path}
-                            href={path}
-                            className={route === path ? 'active' : ''}
-                            onClick={(e) => {
-                                e.preventDefault();
-                                navigateClientSide(path);
-                                setMenuOpen(false);
-                            }}
-                        >
-                            <Icon size={18} strokeWidth={1.8} />
-                            <span>{label}</span>
-                        </a>
-                    ))}
-                </nav>
-            </aside>
-            <main className="main flex-fill">
-                <header className="top">
-                    <button
-                        className="menu-toggle btn secondary d-lg-none"
-                        aria-label="મેનુ ખોલો"
-                        onClick={() => setMenuOpen(!menuOpen)}
-                    >
-                        ☰
-                    </button>
-                    <div className="top-title">
-                        <b>ડિજિટલ રોજમેળ અને ખાતાવહી</b>
-                    </div>
-                </header>
-                <section className="content w-100 mx-auto">
-                    <AppContent route={route} />
-                </section>
-            </main>
-        </div>
+            </Gate>
+        </LanguageContext.Provider>
     );
 }

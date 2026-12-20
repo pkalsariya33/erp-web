@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { exchange, requestSchema } from '@/lib/sync/server';
+import { current, enabled } from '@/lib/session';
 
 const cookie = 'khata_session';
 
@@ -40,6 +41,23 @@ export async function POST(request: NextRequest) {
     if (Number(request.headers.get('content-length')) > 4_000_000) return fail(413);
 
     const body = await request.json().catch(() => null);
+    if (await enabled()) {
+        const user = await current(request);
+        if (!user) return fail(401);
+        if (user.role !== 'Admin' && (pairing || body?.disconnect)) return fail(403);
+        if (user.role === 'Viewer' && body?.changes?.length) return fail(403);
+        if (
+            user.role === 'Accountant' &&
+            Array.isArray(body?.changes) &&
+            body.changes.some(
+                (c: { store?: string; id?: string; value?: { type?: string } }) =>
+                    ['settings', 'financialYears', 'openingBalances'].includes(c?.store ?? '') ||
+                    (c?.store === 'business' &&
+                        (c.id === 'profile' || c.value?.type === 'Business profile')),
+            )
+        )
+            return fail(403);
+    }
 
     if (body?.disconnect) {
         const response = NextResponse.json({});

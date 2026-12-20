@@ -1,3 +1,4 @@
+import { useTranslation } from '@/components/layout/language';
 import type { Account, Entry } from '@/types/records';
 
 type EntryFormProps = {
@@ -17,12 +18,13 @@ export function EntryForm({
     setEditing,
     submit,
 }: EntryFormProps) {
+    const t = useTranslation();
     return (
         <div className="panel d-print-none">
             <form id="cash-entry-form" key={editing?.id ?? 'new'} action={submit}>
                 <div className="inputs">
                     <label>
-                        તારીખ
+                        {t('તારીખ')}{' '}
                         <input
                             className="form-control info-style"
                             name="date"
@@ -34,14 +36,14 @@ export function EntryForm({
                         />
                     </label>
                     <label>
-                        ખાતું
+                        {t('ખાતું')}{' '}
                         <select
                             className="form-select info-style"
                             name="account"
                             required
                             defaultValue={editing?.accountId ?? ''}
                         >
-                            <option value="">ખાતું પસંદ કરો</option>
+                            <option value="">{t('ખાતું પસંદ કરો')}</option>
                             {accounts.map((a) => (
                                 <option key={a.id} value={a.id}>
                                     {a.code} · {a.name}
@@ -50,7 +52,7 @@ export function EntryForm({
                         </select>
                     </label>
                     <label>
-                        રકમ (₹)
+                        {t('રકમ (₹)')}{' '}
                         <input
                             className="form-control info-style"
                             name="amount"
@@ -63,7 +65,7 @@ export function EntryForm({
                         />
                     </label>
                     <label>
-                        વિગત
+                        {t('વિગત')}{' '}
                         <input
                             className="form-control info-style"
                             name="description"
@@ -73,7 +75,7 @@ export function EntryForm({
                         />
                     </label>
                     <label>
-                        પહોંચ / વાઉચર નંબર
+                        {t('પહોંચ / વાઉચર નંબર')}{' '}
                         <input
                             className="form-control info-style"
                             name="ref"
@@ -82,7 +84,7 @@ export function EntryForm({
                         />
                     </label>
                     <label>
-                        નોંધ
+                        {t('ટિપ્પણી')}{' '}
                         <input
                             className="form-control info-style"
                             name="remarks"
@@ -97,7 +99,7 @@ export function EntryForm({
                         className="btn secondary mt-3"
                         onClick={() => setEditing(undefined)}
                     >
-                        રદ કરો
+                        {t('રદ કરો')}{' '}
                     </button>
                 )}
             </form>

@@ -1,3 +1,4 @@
+import { useTranslation } from '@/components/layout/language';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { pageSizes } from './tableSettings';
 
@@ -18,6 +19,7 @@ export function TablePagination({
     setPage,
     setSize,
 }: PaginationProps) {
+    const t = useTranslation();
     const firstPage = Math.max(1, Math.min(current - 1, pages - 2));
 
     const start = (current - 1) * size;
@@ -25,7 +27,7 @@ export function TablePagination({
     return (
         <div className="table-pages d-flex flex-wrap align-items-center d-print-none">
             <label className="d-flex align-items-center me-auto">
-                પેજ દીઠ{' '}
+                {t('પેજ દીઠ')}{' '}
                 <select
                     value={size}
                     onChange={(event) => {
@@ -42,10 +44,10 @@ export function TablePagination({
                 {start + 1}–{Math.min(start + size, total)} / {total}
             </span>
             {pages > 1 && (
-                <nav className="table-pagination d-flex ms-auto" aria-label="પેજ પસંદ કરો">
+                <nav className="table-pagination d-flex ms-auto" aria-label={t('પેજ પસંદ કરો')}>
                     <button
                         type="button"
-                        aria-label="પાછલું પેજ"
+                        aria-label={t('પાછલું પેજ')}
                         disabled={current === 1}
                         onClick={() => setPage(current - 1)}
                     >
@@ -67,7 +69,7 @@ export function TablePagination({
                     })}
                     <button
                         type="button"
-                        aria-label="આગળનું પેજ"
+                        aria-label={t('આગળનું પેજ')}
                         disabled={current === pages}
                         onClick={() => setPage(current + 1)}
                     >

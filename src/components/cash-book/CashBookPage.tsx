@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslation } from '@/components/layout/language';
 import { PageHeading } from '@/components/common/PageHeading';
 import { EntryForm } from './EntryForm';
 import { CashBookTables } from './CashBookTables';
@@ -22,6 +23,7 @@ export function CashBookPage({
     year: string;
     opening: number;
 }) {
+    const t = useTranslation();
     const [type, setType] = useState<'receipt' | 'payment'>('receipt');
     const [editing, setEditing] = useState<Entry | undefined>();
     const [search, setSearch] = useState('');
@@ -48,10 +50,10 @@ export function CashBookPage({
                 },
                 editing,
             );
-            toast.success('વ્યવહાર સાચવાયો');
+            toast.success(t('વ્યવહાર સાચવાયો'));
             setEditing(undefined);
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : 'સાચવી શકાયું નહીં');
+            toast.error(e instanceof Error ? t(e.message) : t('સાચવી શકાયું નહીં'));
         }
     };
     const edit = (e: Entry) => {
@@ -59,10 +61,10 @@ export function CashBookPage({
         setType(e.type);
     };
     const remove = (e: Entry) => {
-        if (confirm('આ વ્યવહાર અને તેની ખાતાવહી નોંધ કાઢી નાખવી છે?'))
+        if (confirm(t('આ વ્યવહાર અને તેની ખાતાવહી નોંધ કાઢી નાખવી છે?')))
             deleteEntry(e)
-                .then(() => toast.success('વ્યવહાર કાઢી નાખ્યો'))
-                .catch(() => toast.error('કાઢી શકાયું નહીં'));
+                .then(() => toast.success(t('વ્યવહાર કાઢી નાખ્યો')))
+                .catch(() => toast.error(t('કાઢી શકાયું નહીં')));
     };
     const { receipts, payments } = summarizeEntries(filtered);
     // Search affects the visible totals, but the closing balance covers the whole year.
@@ -74,7 +76,7 @@ export function CashBookPage({
                 <EntryTable rows={filtered} accounts={accounts} />
             </div>
             <div className="d-print-none">
-                <PageHeading title="રોજમેળ">
+                <PageHeading title={t('રોજમેળ')}>
                     {(['receipt', 'payment'] as const).map((kind) => (
                         <button
                             key={kind}
@@ -86,11 +88,11 @@ export function CashBookPage({
                                 setEditing(undefined);
                             }}
                         >
-                            {kind === 'receipt' ? '＋ જમા ઉમેરો' : '− ઉપાડ ઉમેરો'}
+                            {kind === 'receipt' ? t('＋ જમા ઉમેરો') : t('− ઉપાડ ઉમેરો')}
                         </button>
                     ))}
                     <button type="submit" form="cash-entry-form" className="btn">
-                        {editing ? 'ફેરફાર સાચવો' : 'વ્યવહાર સાચવો'}
+                        {editing ? t('ફેરફાર સાચવો') : t('વ્યવહાર સાચવો')}
                     </button>
                 </PageHeading>
             </div>
@@ -103,10 +105,10 @@ export function CashBookPage({
                 submit={submit}
             />
             <div className="between filterbar">
-                <h3 className="m-0">રોજમેળ નોંધ</h3>
+                <h3 className="m-0">{t('રોજમેળ નોંધ')}</h3>
                 <input
                     className="form-control info-style"
-                    placeholder="તારીખ, ખાતું, વિગત કે નંબર શોધો…"
+                    placeholder={t('તારીખ, ખાતું, વિગત કે નંબર શોધો…')}
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                 />
@@ -120,11 +122,17 @@ export function CashBookPage({
                 remove={remove}
             />
             <div className="panel book-total">
-                <b>કુલ આવક: {formatMoney(receipts)}</b>
-                <b>કુલ જાવક: {formatMoney(payments)}</b>
-                <b>સિલક: {formatMoney(closing)}</b>
+                <b>
+                    {t('કુલ આવક:')} {formatMoney(receipts)}
+                </b>
+                <b>
+                    {t('કુલ જાવક:')} {formatMoney(payments)}
+                </b>
+                <b>
+                    {t('સિલક:')} {formatMoney(closing)}
+                </b>
                 <button className="btn secondary" onClick={() => window.print()}>
-                    છાપો / PDF
+                    {t('છાપો / PDF')}{' '}
                 </button>
             </div>
         </>
