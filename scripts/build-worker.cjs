@@ -3,7 +3,15 @@ const files = fs
     .readdirSync('.next/static', { recursive: true })
     .filter((name) => /\.(js|css|woff2?|png|svg)$/.test(name))
     .map((name) => '/_next/static/' + name.replaceAll('\\', '/'));
-const assets = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', ...files];
+const assets = [
+    '/',
+    '/manifest.webmanifest',
+    '/veparsutra.svg',
+    '/favicon.ico',
+    '/icon-192.png',
+    '/icon-512.png',
+    ...files,
+];
 const build = fs.readFileSync('.next/BUILD_ID', 'utf8').trim();
 const worker = fs.readFileSync('scripts/worker.js', 'utf8');
 

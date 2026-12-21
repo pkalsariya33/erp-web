@@ -1,4 +1,3 @@
-import { recordSchema, validateBook } from '../business';
 import { Pool, type PoolClient } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -8,7 +7,6 @@ const text = z.string().max(10000);
 const id = z.string().min(1).max(200);
 const money = z.number().int();
 const schemas = {
-    business: recordSchema,
     financialYears: z.object({
         id,
         label: text,
@@ -135,12 +133,6 @@ export async function exchange(input: z.infer<typeof requestSchema>): Promise<Re
 
         for (const change of input.changes) results.push(await apply(client, change as Change));
 
-        if (input.changes.some((change) => change.store === 'business')) {
-            const { rows } = await client.query(
-                "SELECT value FROM khata_records WHERE store='business'",
-            );
-            validateBook(rows.map((row) => recordSchema.parse(row.value)));
-        }
         const updates = input.book
             ? (
                   await client.query(

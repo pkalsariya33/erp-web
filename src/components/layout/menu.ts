@@ -1,12 +1,5 @@
 import {
-    ReceiptText,
-    ShoppingCart,
-    Wallet,
-    Landmark,
-    Boxes,
-    Contact,
-    Building2,
-    BriefcaseBusiness,
+    FileText,
     Users,
     LayoutDashboard,
     BookOpen,
@@ -21,15 +14,7 @@ import {
 
 export const menuItems = [
     { icon: LayoutDashboard, label: 'ડેશબોર્ડ', path: '/' },
-    { icon: ReceiptText, label: 'Sales', path: '/sales' },
-    { icon: ShoppingCart, label: 'Purchases', path: '/purchases' },
-    { icon: Wallet, label: 'Expenses', path: '/expenses' },
-    { icon: Landmark, label: 'Loans', path: '/loans' },
-    { icon: Boxes, label: 'Inventory', path: '/inventory' },
-    { icon: Contact, label: 'Parties', path: '/parties' },
-    { icon: Building2, label: 'Bank accounts', path: '/banks' },
-    { icon: BriefcaseBusiness, label: 'Business profile', path: '/business' },
-    { icon: Users, label: 'Users', path: '/users' },
+    { icon: FileText, label: 'ઇન્વૉઇસ', path: '/invoice' },
     { icon: BookOpen, label: 'રોજમેળ', path: '/cash-book' },
     { icon: NotebookTabs, label: 'ખાતાવહી', path: '/ledger' },
     { icon: WalletCards, label: 'ખાતા વ્યવસ્થાપન', path: '/accounts' },
@@ -37,5 +22,6 @@ export const menuItems = [
     { icon: CalendarClock, label: 'જૂના નાણાકીય વર્ષ', path: '/previous-records' },
     { icon: DatabaseBackup, label: 'બેકઅપ અને પુનઃસ્થાપન', path: '/backup' },
     { icon: ScrollText, label: 'ઓડિટ ઇતિહાસ', path: '/audit-history' },
+    { icon: Users, label: 'યુઝર્સ', path: '/users' },
     { icon: SettingsIcon, label: 'સેટિંગ્સ', path: '/settings' },
 ] as const;

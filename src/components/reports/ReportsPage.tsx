@@ -1,5 +1,6 @@
 'use client';
 
+import { EntryPdfButton } from '../common/printDocument';
 import { useTranslation } from '@/components/layout/language';
 import { summarizeEntries } from '@/lib/accounting';
 import { exportReport } from './exportReport';
@@ -36,9 +37,12 @@ export function ReportsPage({
                             onChange={(e) => setMonth(e.target.value)}
                         />
                     </label>
-                    <button className="btn" onClick={() => window.print()}>
-                        {t('છાપો / PDF')}{' '}
-                    </button>
+                    <EntryPdfButton
+                        rows={result}
+                        accounts={accounts}
+                        filter={month}
+                        opening={opening}
+                    />
                     <button
                         className="btn secondary"
                         onClick={() => exportReport(result, accounts, t)}

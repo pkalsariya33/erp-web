@@ -1,5 +1,6 @@
 'use client';
 
+import { EntryPdfButton } from '../common/printDocument';
 import { useTranslation } from '@/components/layout/language';
 import { PageHeading } from '@/components/common/PageHeading';
 import { EntryForm } from './EntryForm';
@@ -131,9 +132,12 @@ export function CashBookPage({
                 <b>
                     {t('સિલક:')} {formatMoney(closing)}
                 </b>
-                <button className="btn secondary" onClick={() => window.print()}>
-                    {t('છાપો / PDF')}{' '}
-                </button>
+                <EntryPdfButton
+                    rows={filtered}
+                    accounts={accounts}
+                    filter={search}
+                    closing={closing}
+                />
             </div>
         </>
     );

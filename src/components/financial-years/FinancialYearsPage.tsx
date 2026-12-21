@@ -17,9 +17,8 @@ export function FinancialYearsPage({ years, entries }: { years: Year[]; entries:
                 </div>
                 {years.map((y) => (
                     <div
-                        className="financial-year-row d-grid align-items-center gap-2 text-start"
+                        className="financial-year-row financial-year-entry d-grid align-items-center gap-2 text-start"
                         key={y.id}
-                        style={{ padding: '14px 0', borderBottom: '1px solid #e8eee9' }}
                     >
                         <span>
                             {y.label} {y.active && <span className="tag">{t('સક્રિય')}</span>}

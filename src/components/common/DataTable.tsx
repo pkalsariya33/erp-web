@@ -20,10 +20,12 @@ export function DataTable<T extends { id: string }>({
     rows,
     columns,
     emptyMessage,
+    filters,
 }: {
     rows: readonly T[];
     columns: Column<T>[];
     emptyMessage: string;
+    filters?: ReactNode;
 }) {
     const language = useLanguage();
     const collator = new Intl.Collator(language + '-IN', { numeric: true });
@@ -69,6 +71,11 @@ export function DataTable<T extends { id: string }>({
             <div ref={viewport} className="table-responsive tbl-info">
                 <table className="table align-middle m-0">
                     <thead>
+                        {filters && (
+                            <tr className="table-filters d-print-none">
+                                <th colSpan={columns.length}>{filters}</th>
+                            </tr>
+                        )}
                         <tr>
                             {columns.map(({ header, amount, sortable = true }) => {
                                 if (!sortable)

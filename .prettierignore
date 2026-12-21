@@ -1,5 +1,4 @@
 .next/
-.next-dev/
 .local/
 node_modules/
 public/sw.js

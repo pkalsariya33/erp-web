@@ -1,12 +1,10 @@
 'use client';
 
 import Dexie, { type Table } from 'dexie';
-import { recordSchema, validateBook, type RecordRow } from './business';
 import type { Account, Audit, Entry, Year } from '@/types/records';
 import { rowKey, type Store, type SyncRow, type SyncInfo } from './sync/types';
 
 class CashDB extends Dexie {
-    business!: Table<RecordRow, string>;
     syncRows!: Table<SyncRow, string>;
     syncInfo!: Table<SyncInfo, string>;
     financialYears!: Table<Year>;
@@ -16,8 +14,8 @@ class CashDB extends Dexie {
     openingBalances!: Table<{ id: string; yearId: string; amount: number }>;
     settings!: Table<{ id: string; value: unknown }>;
     auditLogs!: Table<Audit>;
-    constructor() {
-        super('gujarat-digital-khata');
+    constructor(userId?: string) {
+        super(userId ? 'rojmel-user-' + userId : 'gujarat-digital-khata');
         this.version(1).stores({
             financialYears: 'id,active,start',
             ledgerAccounts: 'id,name,code,category',
@@ -28,31 +26,10 @@ class CashDB extends Dexie {
             auditLogs: 'id,action,recordId,at',
         });
         this.version(2).stores({ syncRows: 'key,state', syncInfo: 'id' });
-        this.version(3).stores({ business: 'id,type' });
     }
 }
 
-export const db = new CashDB();
-export async function saveBusiness(input: RecordRow) {
-    const record = recordSchema.parse(input);
-    await db.transaction('rw', db.business, db.syncRows, async () => {
-        const rows = (await db.business.toArray()).filter((x) => x.id !== record.id);
-
-        if (
-            record.type === 'Bank accounts' &&
-            rows.some(
-                (x) =>
-                    x.type === 'Bank accounts' &&
-                    x.number === record.number &&
-                    x.ifsc === record.ifsc,
-            )
-        )
-            throw Error('Duplicate number');
-        validateBook([...rows, record]);
-        await db.business.put(record);
-        await markPending('business', record.id);
-    });
-}
+export let db = new CashDB();
 // Call inside the same transaction as the business write, including deletions.
 export async function markPending(store: Store, id: string) {
     const key = rowKey(store, id);
@@ -79,8 +56,9 @@ export const uid = () =>
     globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 let initializationTask: Promise<void> | undefined;
 
-export function initialize() {
+export function initialize(userId?: string) {
     if (!initializationTask) {
+        if (userId) db = new CashDB(userId);
         let timeoutId: ReturnType<typeof setTimeout>;
         const timeout = new Promise<never>((_, reject) => {
             timeoutId = setTimeout(
@@ -89,7 +67,7 @@ export function initialize() {
             );
         });
 
-        initializationTask = Promise.race([initializeDatabase(), timeout])
+        initializationTask = Promise.race([initializeDatabase(userId), timeout])
             .finally(() => clearTimeout(timeoutId))
             .catch((error: unknown) => {
                 initializationTask = undefined;
@@ -101,7 +79,7 @@ export function initialize() {
     return initializationTask;
 }
 
-async function initializeDatabase() {
+async function initializeDatabase(userId?: string) {
     if (typeof indexedDB === 'undefined') {
         throw new Error('આ browserમાં IndexedDB ઉપલબ્ધ નથી. સામાન્ય browser windowમાં app ખોલો.');
     }
@@ -111,6 +89,16 @@ async function initializeDatabase() {
         y = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
 
     await db.transaction('rw', db.financialYears, db.ledgerAccounts, db.settings, async () => {
+        if (await db.financialYears.count()) return;
+        if (userId) {
+            await db.ledgerAccounts.add({
+                id: 'general',
+                name: 'General',
+                code: '001',
+                category: 'સામાન્ય',
+                opening: 0,
+            });
+        }
         await db.financialYears.add({
             id: `${y}-${y + 1}`,
             label: `${y}-${y + 1}`,

@@ -1,6 +1,5 @@
 'use client';
 import { createContext, useContext } from 'react';
-import { businessLabels } from './businessLabels';
 
 export type Language = 'gu' | 'hi' | 'en';
 export const LanguageContext = createContext<Language>('en');
@@ -9,7 +8,9 @@ export function useLanguage() {
     return useContext(LanguageContext);
 }
 const translations: Record<string, [string, string]> = {
+    યુઝર્સ: ['यूज़र्स', 'Users'],
     'ડિજિટલ રોજમેળ અને ખાતાવહી': ['डिजिटल रोकड़ बही और खाता बही', 'Digital Cash Book and Ledger'],
+    ઇન્વૉઇસ: ['इनवॉइस', 'Invoice'],
     ડેશબોર્ડ: ['डैशबोर्ड', 'Dashboard'],
     રોજમેળ: ['रोकड़ बही', 'Cash Book'],
     ખાતાવહી: ['खाता बही', 'Ledger'],
@@ -162,6 +163,7 @@ const translations: Record<string, [string, string]> = {
     'કુલ આવક:': ['कुल प्राप्तियाँ:', 'Total receipts:'],
     'કુલ જાવક:': ['कुल भुगतान:', 'Total payments:'],
     'સિલક:': ['शेष:', 'Balance:'],
+    'PDF ડાઉનલોડ નિષ્ફળ': ['PDF डाउनलोड विफल', 'PDF download failed'],
     'છાપો / PDF': ['प्रिंट / PDF', 'Print / PDF'],
     'આવકની નોંધ નથી': ['कोई जमा नहीं', 'No receipts'],
     'જાવકની નોંધ નથી': ['कोई निकासी नहीं', 'No payments'],
@@ -321,13 +323,12 @@ const translations: Record<string, [string, string]> = {
 };
 
 export function translator(language: Language) {
-    return (label: string) => {
-        if (Object.hasOwn(businessLabels, label))
-            return language === 'en' ? label : businessLabels[label][language === 'gu' ? 0 : 1];
-        if (label === 'એક નોંધ' && language === 'gu') return 'નોંધ';
-        if (language === 'gu' || !Object.hasOwn(translations, label)) return label;
-        return translations[label][language === 'hi' ? 0 : 1];
-    };
+    return (label: string) =>
+        label === 'એક નોંધ' && language === 'gu'
+            ? 'નોંધ'
+            : language === 'gu' || !Object.hasOwn(translations, label)
+              ? label
+              : (translations[label]?.[language === 'hi' ? 0 : 1] ?? label);
 }
 
 export function useTranslation() {

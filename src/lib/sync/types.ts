@@ -1,7 +1,6 @@
 export const stores = [
     'financialYears',
     'settings',
-    'business',
     'ledgerAccounts',
     'openingBalances',
     'cashBookTransactions',

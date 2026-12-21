@@ -2,12 +2,13 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
     return {
-        name: 'Digital Cash Book and Ledger',
-        short_name: 'Cash Book',
+        name: 'VeparSutra',
+        short_name: 'VeparSutra',
+        description: 'The Formula for Smart Business.',
         start_url: '/',
         display: 'standalone',
         background_color: '#ffffff',
-        theme_color: '#3449c5',
+        theme_color: '#1E3A8A',
         lang: 'en',
         icons: [192, 512].map((size) => ({
             src: '/icon-' + size + '.png',

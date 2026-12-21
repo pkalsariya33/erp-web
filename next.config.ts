@@ -1,9 +1,10 @@
 import type { NextConfig } from 'next';
 
 const config: NextConfig = {
-    // A production build must not replace chunks served by a running dev server.
-    distDir: process.env.NODE_ENV === 'development' ? '.next-dev' : '.next',
     reactStrictMode: true,
+    async redirects() {
+        return [{ source: '/user-tracking', destination: '/users', permanent: false }];
+    },
     async rewrites() {
         return {
             beforeFiles:
@@ -12,7 +13,7 @@ const config: NextConfig = {
                     : [],
             afterFiles: [
                 {
-                    source: '/:section(sales|purchases|expenses|loans|inventory|parties|banks|business|users|cash-book|ledger|accounts|reports|previous-records|backup|audit-history|settings|login|forgot-password|verify-otp)',
+                    source: '/:section(invoice|users|cash-book|ledger|accounts|reports|previous-records|backup|audit-history|settings|login|signin|forgot-password|verify-otp)',
                     destination: '/',
                 },
             ],

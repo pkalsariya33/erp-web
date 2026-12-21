@@ -6,7 +6,6 @@ import { toast } from 'sonner';
 import { db, uid, markPending } from '@/lib/db';
 import { stores } from '@/lib/sync/types';
 import { lastExportKey } from './backupStatus';
-import { recordSchema, validateBook } from '@/lib/business';
 
 export function BackupPage() {
     const t = useTranslation();
@@ -16,7 +15,6 @@ export function BackupPage() {
             version: 1,
             backupDate: new Date().toISOString(),
             stores: {
-                business: await db.business.toArray(),
                 financialYears: await db.financialYears.toArray(),
                 ledgerAccounts: await db.ledgerAccounts.toArray(),
                 cashBookTransactions: await db.cashBookTransactions.toArray(),
@@ -50,7 +48,6 @@ export function BackupPage() {
             await db.transaction(
                 'rw',
                 [
-                    db.business,
                     db.financialYears,
                     db.ledgerAccounts,
                     db.cashBookTransactions,
@@ -61,10 +58,6 @@ export function BackupPage() {
                     db.syncRows,
                 ],
                 async () => {
-                    if (d.stores.business) {
-                        await db.business.bulkPut(recordSchema.array().parse(d.stores.business));
-                        validateBook(await db.business.toArray());
-                    }
                     await db.financialYears.bulkPut(d.stores.financialYears);
                     await db.ledgerAccounts.bulkPut(d.stores.ledgerAccounts);
                     await db.cashBookTransactions.bulkPut(d.stores.cashBookTransactions);
@@ -77,7 +70,7 @@ export function BackupPage() {
                     );
                     await db.auditLogs.bulkPut(d.stores.auditLogs);
                     for (const store of stores) {
-                        for (const row of d.stores[store] ?? []) {
+                        for (const row of d.stores[store]) {
                             if (store !== 'settings' || row.id === 'department')
                                 await markPending(store, row.id);
                         }

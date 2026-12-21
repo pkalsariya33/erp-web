@@ -1,4 +1,3 @@
-import type { Role } from '../access';
 import { db, markPending, uid } from '../db';
 import {
     stores,
@@ -95,37 +94,16 @@ export async function resolveConflict(row: SyncRow, keepLocal: boolean) {
     });
 }
 
-async function batch(role: Role) {
+async function batch() {
     return db.transaction('r', db.tables, async () => {
         const info = await db.syncInfo.get('book');
 
         if (!info?.enabled) return;
 
-        const pending =
-            role === 'Viewer'
-                ? []
-                : await db.syncRows
-                      .where('state')
-                      .equals('pending')
-                      .filter(
-                          (r) =>
-                              role === 'Admin' ||
-                              (!['settings', 'financialYears', 'openingBalances'].includes(
-                                  r.store,
-                              ) &&
-                                  !(r.store === 'business' && r.id === 'profile')),
-                      )
-                      .toArray();
-        // Upload parties, items and banks before bills, then bills before returns or payments.
-        const business = new Map((await db.business.toArray()).map((r) => [r.id, r]));
-        const priority = (r: SyncRow) => {
-            const value = r.store === 'business' ? business.get(r.id) : undefined;
-            return value?.type === 'Document' ? '1' + value.date + value.created : '0';
-        };
-        pending.sort((a, b) => priority(a).localeCompare(priority(b)));
+        const pending = await db.syncRows.where('state').equals('pending').limit(100).toArray();
         const changes: Pending[] = [];
 
-        for (const { store, id, revision, token } of pending.slice(0, 100)) {
+        for (const { store, id, revision, token } of pending) {
             const value = (await db.table(store).get(id)) ?? null;
 
             changes.push({ store, id, revision, token, value });
@@ -152,9 +130,9 @@ async function acknowledge(sent: Pending, result: Result) {
     }
 }
 
-export async function syncBook(role: Role = 'Admin') {
+export async function syncBook() {
     for (let page = 0; page < 50; page++) {
-        const snapshot = await batch(role);
+        const snapshot = await batch();
 
         if (!snapshot) return;
 
@@ -190,7 +168,8 @@ export async function syncBook(role: Role = 'Admin') {
                 }
             }
 
-            const more = reply.more || changes.length === 100;
+            const more =
+                reply.more || !!(await db.syncRows.where('state').equals('pending').count());
 
             await db.syncInfo.update(
                 'book',

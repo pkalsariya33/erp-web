@@ -4,7 +4,7 @@
     "description": "",
     "main": "index.js",
     "scripts": {
-        "test": "tsc --outDir .next/unit --target es2020 --module commonjs --skipLibCheck --esModuleInterop src/lib/accounting.ts src/lib/business.ts src/lib/session.ts && node --test tests/accounting.test.cjs tests/business.test.cjs",
+        "test": "tsc --outDir .next/unit --target es2020 --module commonjs --skipLibCheck src/lib/accounting.ts && node --test tests/accounting.test.cjs",
         "dev": "next dev",
         "build": "next build",
         "postbuild": "node scripts/build-worker.cjs",

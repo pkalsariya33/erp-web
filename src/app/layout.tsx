@@ -1,12 +1,14 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import './globals.css';
-import './trade.css';
 import { Toaster } from 'sonner';
 
 export const metadata: Metadata = {
-    title: 'Digital Cash Book and Ledger',
+    title: 'VeparSutra | The Formula for Smart Business.',
+    description: 'VeparSutra — The Formula for Smart Business.',
+    icons: { apple: '/icon-192.png' },
 };
+export const viewport: Viewport = { themeColor: '#1E3A8A' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
     return (
