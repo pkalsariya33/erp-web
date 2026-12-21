@@ -1,5 +1,5 @@
 'use client';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { UserRound, ShieldCheck, Eye, EyeOff, ArrowRight } from 'lucide-react';
 import { hasAdmin, setupAdmin, signIn, type Role } from '@/lib/localAuth';
 import { useLanguage } from '../layout/language';
@@ -10,8 +10,8 @@ export function LoginPage({ picker }: { picker: ReactNode }) {
     const language = useLanguage();
     const l = (en: string, gu: string, hi: string) =>
         language === 'gu' ? gu : language === 'hi' ? hi : en;
-    const [setup, setSetup] = useState(() => !hasAdmin());
-    const [role, changeRole] = useState<Role>(setup ? 'admin' : 'user');
+    const [setup, setSetup] = useState(false);
+    const [role, changeRole] = useState<Role>('user');
     const [show, reveal] = useState(false);
     const [error, fail] = useState('');
     const [notice, setNotice] = useState(false);
@@ -21,10 +21,17 @@ export function LoginPage({ picker }: { picker: ReactNode }) {
         ? l('Set up admin', 'એડમિન બનાવો', 'एडमिन बनाएँ')
         : l('Sign in', 'સાઇન ઇન', 'साइन इन');
     const storageError = l(
-        'Use localhost or HTTPS and enable browser storage.',
-        'localhost અથવા HTTPS વાપરો અને બ્રાઉઝર સ્ટોરેજ ચાલુ કરો.',
-        'localhost या HTTPS इस्तेमाल करें और ब्राउज़र स्टोरेज चालू करें।',
+        'Check the server connection and try again.',
+        'સર્વર કનેક્શન તપાસીને ફરી પ્રયાસ કરો.',
+        'सर्वर कनेक्शन जाँचकर फिर कोशिश करें।',
     );
+    const [configured, setConfigured] = useState(true);
+    useEffect(() => {
+        hasAdmin()
+            .then(setConfigured)
+            .catch(() => fail(storageError));
+    }, [storageError]);
+
     const submit = async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
@@ -39,9 +46,17 @@ export function LoginPage({ picker }: { picker: ReactNode }) {
         setBusy(true);
         try {
             if (setup) {
-                const ok = await setupAdmin(login, password);
+                const ok = await setupAdmin(
+                    login,
+                    password,
+                    String(data.get('code')).trim(),
+                    data.has('import'),
+                );
                 if (!ok) {
-                    if (hasAdmin()) setSetup(false);
+                    if (await hasAdmin()) {
+                        setConfigured(true);
+                        setSetup(false);
+                    }
                     fail(
                         l(
                             'That ID is already registered.',
@@ -51,6 +66,7 @@ export function LoginPage({ picker }: { picker: ReactNode }) {
                     );
                     return;
                 }
+                setConfigured(true);
                 setNotice(true);
                 setSetup(false);
                 reveal(false);
@@ -67,8 +83,18 @@ export function LoginPage({ picker }: { picker: ReactNode }) {
                         'इस भूमिका के लिए आईडी या पासवर्ड गलत है।',
                     ),
                 );
-        } catch {
-            fail(storageError);
+        } catch (e) {
+            fail(
+                e instanceof Error && e.message === '403'
+                    ? l('Check the setup key.', 'સેટઅપ કી તપાસો.', 'सेटअप कुंजी जाँचें।')
+                    : e instanceof Error && e.message === '429'
+                      ? l(
+                            'Try again in a minute.',
+                            'એક મિનિટ પછી પ્રયાસ કરો.',
+                            'एक मिनट बाद प्रयास करें।',
+                        )
+                      : storageError,
+            );
         } finally {
             setBusy(false);
         }
@@ -84,9 +110,9 @@ export function LoginPage({ picker }: { picker: ReactNode }) {
                 <p className="auth-subtitle">
                     {setup
                         ? l(
-                              'Choose the only admin ID and password for this browser.',
-                              'આ બ્રાઉઝર માટે એકમાત્ર એડમિન ID અને પાસવર્ડ નક્કી કરો.',
-                              'इस ब्राउज़र के लिए एकमात्र एडमिन आईडी और पासवर्ड चुनें।',
+                              'Set the shared admin ID and password.',
+                              'શેર કરેલ એડમિન ID અને પાસવર્ડ નક્કી કરો.',
+                              'साझा एडमिन आईडी और पासवर्ड चुनें।',
                           )
                         : l(
                               'Choose your account type to continue.',
@@ -94,7 +120,7 @@ export function LoginPage({ picker }: { picker: ReactNode }) {
                               'आगे बढ़ने के लिए खाते का प्रकार चुनें।',
                           )}
                 </p>
-                {!setup && (
+                {
                     <div className="login-roles">
                         {(['user', 'admin'] as const).map((r) => (
                             <button
@@ -103,6 +129,7 @@ export function LoginPage({ picker }: { picker: ReactNode }) {
                                 type="button"
                                 aria-pressed={role === r}
                                 onClick={() => {
+                                    setSetup(false);
                                     changeRole(r);
                                     fail('');
                                     setNotice(false);
@@ -120,6 +147,19 @@ export function LoginPage({ picker }: { picker: ReactNode }) {
                             </button>
                         ))}
                     </div>
+                }
+                {!configured && admin && !setup && (
+                    <button
+                        type="button"
+                        className="btn btn-link"
+                        disabled={busy}
+                        onClick={() => {
+                            setSetup(true);
+                            fail('');
+                        }}
+                    >
+                        {l('Set up admin', 'એડમિન બનાવો', 'एडमिन बनाएँ')}
+                    </button>
                 )}
                 <form key={title + role} onSubmit={submit}>
                     <label>
@@ -179,6 +219,32 @@ export function LoginPage({ picker }: { picker: ReactNode }) {
                             />
                         </label>
                     )}
+                    {setup && (
+                        <>
+                            <label>
+                                {l('Setup key', 'સેટઅપ કી', 'सेटअप कुंजी')}
+                                <input
+                                    className="form-control info-style"
+                                    required
+                                    name="code"
+                                    type="password"
+                                    autoComplete="off"
+                                />
+                            </label>
+                            {Object.keys(localStorage).some((k) =>
+                                k.startsWith('rojmel.auth.v1.user.'),
+                            ) && (
+                                <label>
+                                    <input type="checkbox" name="import" defaultChecked />{' '}
+                                    {l(
+                                        'Import users from this browser',
+                                        'આ બ્રાઉઝરના યુઝર આયાત કરો',
+                                        'इस ब्राउज़र के यूज़र आयात करें',
+                                    )}
+                                </label>
+                            )}
+                        </>
+                    )}
                     {error && (
                         <div role="alert" className="text-danger">
                             {error}
@@ -200,9 +266,15 @@ export function LoginPage({ picker }: { picker: ReactNode }) {
                 </form>
                 <div className="auth-note">
                     {l(
-                        'Accounts are local to this browser. Clearing site data removes them.',
-                        'ખાતાં આ બ્રાઉઝરમાં જ રહે છે. સાઇટ ડેટા સાફ કરવાથી તે દૂર થશે.',
-                        'खाते इसी ब्राउज़र में रहते हैं। साइट डेटा मिटाने पर वे हट जाएँगे।',
+                        configured
+                            ? 'Use the same account on all devices.'
+                            : 'First time? Select Admin to set up your account.',
+                        configured
+                            ? 'બધા ડિવાઇસ પર એક જ ખાતું વાપરો.'
+                            : 'પહેલી વાર ખાતું બનાવવા Admin પસંદ કરો.',
+                        configured
+                            ? 'सभी डिवाइस पर एक ही खाता इस्तेमाल करें।'
+                            : 'पहली बार खाता बनाने के लिए एडमिन चुनें।',
                     )}
                 </div>
             </section>

@@ -49,9 +49,9 @@ export function UsersPage() {
         };
     }, [recent]);
     const storageError = l(
-        'Check your admin session and browser storage.',
-        'એડમિન લૉગિન અને બ્રાઉઝર સ્ટોરેજ તપાસો.',
-        'एडमिन लॉगिन और ब्राउज़र स्टोरेज जाँचें।',
+        'Check your admin session and server connection.',
+        'એડમિન લૉગિન અને સર્વર કનેક્શન તપાસો.',
+        'एडमिन लॉगिन और सर्वर कनेक्शन जाँचें।',
     );
     useEffect(() => {
         function load() {

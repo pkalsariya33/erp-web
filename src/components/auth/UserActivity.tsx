@@ -91,9 +91,9 @@ export function UserActivity({
         <>
             <p className="sub">
                 {l(
-                    'This browser only. Time includes inactivity until sign-out or session expiry (8 hours).',
-                    'ફક્ત આ બ્રાઉઝરની નોંધો. લૉગઆઉટ કે સેશન પૂરું થાય (8 કલાક) ત્યાં સુધીનો નિષ્ક્રિય સમય પણ ગણાય છે.',
-                    'केवल इस ब्राउज़र की जानकारी। लॉगआउट या सत्र समाप्ति (8 घंटे) तक का निष्क्रिय समय भी शामिल है।',
+                    'Time includes inactivity until sign-out or session expiry (8 hours).',
+                    'લૉગઆઉટ કે સેશન પૂરું થાય (8 કલાક) ત્યાં સુધીનો નિષ્ક્રિય સમય પણ ગણાય છે.',
+                    'लॉगआउट या सत्र समाप्ति (8 घंटे) तक का निष्क्रिय समय भी शामिल है।',
                 )}
             </p>
             <div className="panel mb-3">
