@@ -33,6 +33,12 @@ PostgreSQL ફક્ત 127.0.0.1:55432 પર ચાલે છે. બંધ �
 - હાલની બધી નોંધો તપાસી સ્થાનિક JSON export કરો. નવા HTTPS સરનામે ખાલી ખાતાવહીમાં એક જ વાર restore કરો, ડેટા તપાસો અને live કીથી જોડો. બીજા ઉપકરણમાં એ જ HTTPS સરનામું અને કી વાપરો. અલગ server book ID સાથે જૂનું જોડાણ આપમેળે ભળતું નથી.
 - કી જાહેર થાય તો server પર બદલો. આથી જૂનાં sync sessions અમાન્ય થાય છે.
 
+### Netlify પર
+
+- `DATABASE_URL` ન હોય તો એપ આપોઆપ Netlify Database વાપરે છે. Tables `netlify/database/migrations` માંથી deploy વખતે બને છે. Table બદલવા નવી migration ફાઇલ ઉમેરો, જૂની ન બદલો.
+- પહેલો એડમિન બનાવવા environment variable `ERP_SETUP_KEY` જરૂરી છે. Login પેજ પર **એડમિન બનાવો** માં એ જ કી આપો. સિંક માટે `SYNC_KEY` (ઓછામાં ઓછા 32 અક્ષર) અલગથી મૂકો.
+- Deploy preview નો ડેટાબેઝ અલગ નકલ છે. ત્યાં બનાવેલો એડમિન live site પર નથી આવતો.
+
 ## કોડ અને ટેસ્ટ
 
 - `src/lib/db.ts` માં ડેટા અને `markPending` એક જ IndexedDB transactionમાં સાચવો.

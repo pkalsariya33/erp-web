@@ -3,6 +3,7 @@ import type { NextConfig } from 'next';
 const config: NextConfig = {
     reactStrictMode: true,
     devIndicators: false,
+    serverExternalPackages: ['@netlify/database'],
     async redirects() {
         return [
             { source: '/user-tracking', destination: '/users', permanent: false },

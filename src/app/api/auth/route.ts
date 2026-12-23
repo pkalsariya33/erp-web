@@ -1,17 +1,15 @@
 ﻿import { NextRequest, NextResponse } from 'next/server';
-import { Pool } from 'pg';
 import { pbkdf2, randomBytes, randomUUID, createHash, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
+import { databaseConfigured, getPool, selfManaged } from '@/lib/pool';
 
-const pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
-    connectionTimeoutMillis: 4000,
-});
 let ready: Promise<unknown> | undefined;
-function initialize() {
-    return (ready ??= pool
+// Netlify Database gets its tables from netlify/database/migrations at deploy time.
+async function initialize() {
+    if (!selfManaged()) return;
+    await (ready ??= getPool()
         .query(
             `
  CREATE TABLE IF NOT EXISTS erp_accounts(id uuid PRIMARY KEY,login text UNIQUE NOT NULL,name text NOT NULL,role text NOT NULL,salt text NOT NULL,verifier text NOT NULL);
@@ -78,8 +76,9 @@ export async function POST(req: NextRequest) {
     const parsed = schema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return fail(400);
     const b = parsed.data;
-    if (!process.env.DATABASE_URL) return fail(503);
+    if (!databaseConfigured()) return fail(503);
     await initialize();
+    const pool = getPool();
     const configured = async () =>
         !!(await pool.query("SELECT 1 FROM erp_accounts WHERE role='admin'")).rowCount;
     if (b.action === 'status') return reply(await configured());
