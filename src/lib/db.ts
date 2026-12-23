@@ -1,6 +1,7 @@
 'use client';
 
 import Dexie, { type Table } from 'dexie';
+import { recordSchema, validateBook, type RecordRow } from './business';
 import type { Account, Audit, Entry, Year } from '@/types/records';
 import { rowKey, type Store, type SyncRow, type SyncInfo } from './sync/types';
 
@@ -16,6 +17,7 @@ export type Customer = {
 };
 
 class CashDB extends Dexie {
+    business!: Table<RecordRow, string>;
     customers!: Table<Customer, string>;
     syncRows!: Table<SyncRow, string>;
     syncInfo!: Table<SyncInfo, string>;
@@ -39,10 +41,21 @@ class CashDB extends Dexie {
         });
         this.version(2).stores({ syncRows: 'key,state', syncInfo: 'id' });
         this.version(3).stores({ customers: 'id,dateTime' });
+        this.version(4).stores({ business: 'id' });
     }
 }
 
 export let db = new CashDB();
+
+export async function saveBusiness(record: RecordRow) {
+    const row = recordSchema.parse(record);
+    await db.transaction('rw', db.business, async () => {
+        await db.business.put(row);
+        // A validation error rolls back the entire write, including edits.
+        validateBook(await db.business.toArray());
+    });
+}
+
 // Call inside the same transaction as the business write, including deletions.
 export async function markPending(store: Store, id: string) {
     const key = rowKey(store, id);

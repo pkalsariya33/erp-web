@@ -288,7 +288,10 @@ export function TradeReports({ books, home = false }: { books: Books; home?: boo
                             ))}
                         </SearchSelect>
                         {period === 'Financial year' ? (
-                            <SearchSelect value={fy?.id ?? ''} onChange={(e) => setYear(e.target.value)}>
+                            <SearchSelect
+                                value={fy?.id ?? ''}
+                                onChange={(e) => setYear(e.target.value)}
+                            >
                                 {books.years.map((y) => (
                                     <option key={y.id} value={y.id}>
                                         {y.label}
@@ -327,7 +330,10 @@ export function TradeReports({ books, home = false }: { books: Books; home?: boo
                         {cash && (
                             <label>
                                 {t('Group by')}
-                                <SearchSelect value={group} onChange={(e) => setGroup(e.target.value)}>
+                                <SearchSelect
+                                    value={group}
+                                    onChange={(e) => setGroup(e.target.value)}
+                                >
                                     {['Year', 'Month', 'Date'].map((k) => (
                                         <option key={k} value={k}>
                                             {t(k)}
