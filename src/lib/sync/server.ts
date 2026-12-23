@@ -1,6 +1,7 @@
-import { Pool, type PoolClient } from 'pg';
+import type { PoolClient } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { getPool, selfManaged } from '../pool';
 import { stores, type Change, type Result, type Reply } from './types';
 
 const text = z.string().max(10000);
@@ -57,7 +58,6 @@ export const requestSchema = z.object({
         .max(100),
 });
 
-let pool: Pool | undefined;
 let initialized = false;
 
 async function ensureSchema(client: PoolClient) {
@@ -107,19 +107,14 @@ async function apply(client: PoolClient, change: Change): Promise<Result> {
 }
 
 export async function exchange(input: z.infer<typeof requestSchema>): Promise<Reply | null> {
-    pool ??= new Pool({
-        connectionString: process.env.DATABASE_URL,
-        max: 4,
-        connectionTimeoutMillis: 5000,
-    });
-
-    const client = await pool.connect();
+    const client = await getPool().connect();
 
     try {
         await client.query('BEGIN');
         // Serialize writers so an earlier revision never commits after a later cursor.
         await client.query('SELECT pg_advisory_xact_lock(918273645)');
-        if (!initialized) await ensureSchema(client);
+        // Netlify Database gets its tables from netlify/database/migrations.
+        if (selfManaged() && !initialized) await ensureSchema(client);
 
         const book = (await client.query('SELECT id FROM khata_book')).rows[0].id;
 

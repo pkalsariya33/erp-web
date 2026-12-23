@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import { databaseConfigured } from '@/lib/pool';
 import { exchange, requestSchema } from '@/lib/sync/server';
 
 const cookie = 'khata_session';
@@ -15,7 +16,7 @@ export async function POST(request: NextRequest) {
     const fail = (status: number) => new Response(null, { status });
     const key = process.env.SYNC_KEY;
 
-    if (!process.env.DATABASE_URL || !key || key.length < 32) return fail(503);
+    if (!databaseConfigured() || !key || key.length < 32) return fail(503);
     if (
         request.headers.get('x-khata') !== 'sync' ||
         request.headers.get('sec-fetch-site') === 'cross-site'
