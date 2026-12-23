@@ -1,3 +1,4 @@
+import { SearchSelect } from '@/components/common/SearchSelect';
 import { endOfMonth, format, parseISO } from 'date-fns';
 import { useState } from 'react';
 import {
@@ -257,7 +258,7 @@ export function TradeReports({ books, home = false }: { books: Books; home?: boo
                         ))}
                     </>
                 ) : (
-                    <select
+                    <SearchSelect
                         aria-label={t('Reports')}
                         value={report}
                         onChange={(e) => {
@@ -271,11 +272,11 @@ export function TradeReports({ books, home = false }: { books: Books; home?: boo
                                 {t(k)}
                             </option>
                         ))}
-                    </select>
+                    </SearchSelect>
                 )}
                 {!partyView && (
                     <>
-                        <select
+                        <SearchSelect
                             aria-label={t('Period')}
                             value={period}
                             onChange={(e) => periodChange(e.target.value)}
@@ -285,17 +286,17 @@ export function TradeReports({ books, home = false }: { books: Books; home?: boo
                                     {t(k)}
                                 </option>
                             ))}
-                        </select>
+                        </SearchSelect>
                         {period === 'Financial year' ? (
-                            <select value={fy?.id ?? ''} onChange={(e) => setYear(e.target.value)}>
+                            <SearchSelect value={fy?.id ?? ''} onChange={(e) => setYear(e.target.value)}>
                                 {books.years.map((y) => (
                                     <option key={y.id} value={y.id}>
                                         {y.label}
                                     </option>
                                 ))}
-                            </select>
+                            </SearchSelect>
                         ) : period === 'Year' ? (
-                            <select
+                            <SearchSelect
                                 value={date.slice(0, 4)}
                                 onChange={(e) => setDate(e.target.value + '-01-01')}
                             >
@@ -310,7 +311,7 @@ export function TradeReports({ books, home = false }: { books: Books; home?: boo
                                     .map((y) => (
                                         <option key={y}>{y}</option>
                                     ))}
-                            </select>
+                            </SearchSelect>
                         ) : (
                             period !== 'All' && (
                                 <input
@@ -326,13 +327,13 @@ export function TradeReports({ books, home = false }: { books: Books; home?: boo
                         {cash && (
                             <label>
                                 {t('Group by')}
-                                <select value={group} onChange={(e) => setGroup(e.target.value)}>
+                                <SearchSelect value={group} onChange={(e) => setGroup(e.target.value)}>
                                     {['Year', 'Month', 'Date'].map((k) => (
                                         <option key={k} value={k}>
                                             {t(k)}
                                         </option>
                                     ))}
-                                </select>
+                                </SearchSelect>
                             </label>
                         )}
                     </>
@@ -340,7 +341,7 @@ export function TradeReports({ books, home = false }: { books: Books; home?: boo
                 {!summary && (
                     <>
                         {home && !partyView && (
-                            <select
+                            <SearchSelect
                                 aria-label={t('Party')}
                                 value={partyId}
                                 onChange={(e) => setPartyId(e.target.value)}
@@ -351,7 +352,7 @@ export function TradeReports({ books, home = false }: { books: Books; home?: boo
                                         {p.name}
                                     </option>
                                 ))}
-                            </select>
+                            </SearchSelect>
                         )}
                         <input
                             type="search"
@@ -359,7 +360,7 @@ export function TradeReports({ books, home = false }: { books: Books; home?: boo
                             value={q}
                             onChange={(e) => search(e.target.value)}
                         />
-                        <select
+                        <SearchSelect
                             aria-label={t('Filter')}
                             value={filter}
                             onChange={(e) => setFilter(e.target.value)}
@@ -373,7 +374,7 @@ export function TradeReports({ books, home = false }: { books: Books; home?: boo
                                     {t(k)}
                                 </option>
                             ))}
-                        </select>
+                        </SearchSelect>
                     </>
                 )}
                 <button className="btn secondary ms-auto" onClick={() => window.print()}>

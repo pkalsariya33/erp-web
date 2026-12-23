@@ -1,3 +1,4 @@
+import { SearchSelect } from '@/components/common/SearchSelect';
 import { useTranslation } from '@/components/layout/language';
 import type { Account, Entry } from '@/types/records';
 
@@ -37,7 +38,7 @@ export function EntryForm({
                     </label>
                     <label>
                         {t('ખાતું')}{' '}
-                        <select
+                        <SearchSelect
                             className="form-select info-style"
                             name="account"
                             required
@@ -49,7 +50,7 @@ export function EntryForm({
                                     {a.code} · {a.name}
                                 </option>
                             ))}
-                        </select>
+                        </SearchSelect>
                     </label>
                     <label>
                         {t('રકમ (₹)')}{' '}

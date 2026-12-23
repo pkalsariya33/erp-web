@@ -1,9 +1,10 @@
 'use client';
+import { SearchSelect } from '@/components/common/SearchSelect';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { FilePlus2, Pencil, Printer, Trash2, X } from 'lucide-react';
+import { Download, FilePlus2, Pencil, Printer, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { db, uid } from '@/lib/db';
+import { db, uid, type Customer } from '@/lib/db';
 import { useLanguage } from '../layout/language';
 import {
     type Invoice,
@@ -20,7 +21,7 @@ import { loadLogo, download } from '../common/printDocument';
 import { draw, pageSize } from './paper';
 
 const prefix = 'invoice:';
-type Saved = { id: string; value: Invoice };
+type Saved = { id: string; value: Invoice; customerId?: string };
 function useLabel() {
     const lang = useLanguage();
     return (en: string, gu: string, hi: string) => (lang === 'gu' ? gu : lang === 'hi' ? hi : en);
@@ -40,14 +41,27 @@ function Paper({
         <canvas ref={ref} aria-label={invoice.title + ' ' + invoice.number + ' · ' + (page + 1)} />
     );
 }
-export function InvoicePage() {
-    const t = useLabel();
-    const list = useLiveQuery(
+export function useInvoices() {
+    return useLiveQuery(
         async () => (await db.settings.where('id').startsWith(prefix).toArray()) as Saved[],
         [],
     );
-    const [selected, select] = useState('');
-    const [edit, setEdit] = useState<Saved>();
+}
+export function InvoicePanel({
+    list,
+    customer,
+    close,
+}: {
+    list: Saved[];
+    customer: Customer | null;
+    close: () => void;
+}) {
+    const t = useLabel();
+    const linked = customer && list.find((r) => r.customerId === customer.id);
+    const [selected, select] = useState(linked?.id ?? '');
+    const [edit, setEdit] = useState<Saved | undefined>(() =>
+        customer && !linked ? draftInvoice() : undefined,
+    );
     const [printing, setPrinting] = useState(false);
     const [logo, setLogo] = useState<HTMLImageElement | null>();
     useEffect(() => {
@@ -60,17 +74,23 @@ export function InvoicePage() {
         };
     }, []);
     const paper = useRef<HTMLDivElement>(null);
-    if (!list) return null;
     const lastKey =
         db.name === 'gujarat-digital-khata' ? 'invoice.last' : db.name + '.invoice.last';
     const last = selected || localStorage.getItem(lastKey);
-    const current = list.find((r) => r.id === last) ?? list[0] ?? { id: '', value: sample };
-    const d = current.value;
+    const [savedPreview, setSavedPreview] = useState<Saved>();
+    const current =
+        savedPreview ?? list.find((r) => r.id === last) ?? (selected ? undefined : list[0]);
+    const d = current?.value ?? sample;
     function choose(id: string) {
+        setSavedPreview(undefined);
         select(id);
-        localStorage.setItem(lastKey, id);
+        try {
+            localStorage.setItem(lastKey, id);
+        } catch {
+            /* Selection stays in memory. */
+        }
     }
-    const create = () => {
+    function draftInvoice(): Saved {
         const n =
             1 +
             list.reduce(
@@ -78,82 +98,139 @@ export function InvoicePage() {
                     Math.max(m, /^\d{1,10}$/.test(r.value.number) ? Number(r.value.number) : 0),
                 0,
             );
-        setEdit({ id: '', value: newInvoice(d, String(n)) });
-    };
+        const value = newInvoice(
+            list.find((r) => r.customerId === customer?.id)?.value ?? list[0]?.value ?? sample,
+            String(n),
+        );
+        if (customer) {
+            value.billTo = customer.companyName || customer.name;
+            value.party = customer.companyName ? customer.name : '';
+            value.buyerAddress = customer.address;
+            value.buyerEmail = customer.email;
+            value.buyerPhone = customer.phone;
+            value.date = customer.dateTime.slice(0, 10);
+            value.items[0].description = customer.product;
+        }
+        return { id: '', customerId: customer?.id, value };
+    }
+    const dialog = useRef<HTMLDialogElement>(null);
+    useLayoutEffect(() => {
+        const el = dialog.current!;
+        el.showModal();
+        return () => el.close();
+    }, []);
+    useLayoutEffect(() => {
+        paper.current?.scrollTo(0, 0);
+        dialog.current?.querySelector<HTMLElement>('#inv-heading')?.focus({ preventScroll: true });
+    }, [edit, current?.id]);
+    function cancel() {
+        if (edit && (!customer || selected)) setEdit(undefined);
+        else close();
+    }
     return (
-        <section className="inv">
-            <div className="inv-toolbar">
-                <h1 className="title mb-0">{t('Invoice', 'ઇન્વૉઇસ', 'इनवॉइस')}</h1>
-                {list.length ? (
-                    <select
-                        className="form-select"
-                        aria-label={t('Saved invoices', 'સાચવેલા ઇન્વૉઇસ', 'सहेजे गए इनवॉइस')}
-                        value={current.id}
-                        onChange={(e) => choose(e.target.value)}
-                    >
-                        {list.map((r) => (
-                            <option key={r.id} value={r.id}>
-                                {r.value.number} · {r.value.billTo}
-                            </option>
+        <dialog
+            className="app-dialog inv invoice-dialog"
+            ref={dialog}
+            aria-labelledby="inv-heading"
+            onCancel={(e) => {
+                e.preventDefault();
+                cancel();
+            }}
+        >
+            {current && !edit && (
+                <>
+                    <div className="inv-toolbar">
+                        <h2 id="inv-heading" tabIndex={-1}>
+                            {t('PDF preview', 'PDF પ્રિવ્યૂ', 'PDF पूर्वावलोकन')}
+                        </h2>
+                        <SearchSelect
+                            className="form-select"
+                            aria-label={t('Saved invoices', 'સાચવેલા ઇન્વૉઇસ', 'सहेजे गए इनवॉइस')}
+                            value={current.id}
+                            onChange={(e) => choose(e.target.value)}
+                        >
+                            {list
+                                .filter((r) => !customer || r.customerId === customer.id)
+                                .map((r) => (
+                                    <option key={r.id} value={r.id}>
+                                        {r.value.number} · {r.value.billTo}
+                                    </option>
+                                ))}
+                        </SearchSelect>
+                        <div className="inv-actions">
+                            <button
+                                className="btn secondary"
+                                onClick={() => setEdit(draftInvoice())}
+                            >
+                                <FilePlus2 size={16} />
+                                {t('New', 'નવું', 'नया')}
+                            </button>
+                            <button className="btn secondary" onClick={() => setEdit(current)}>
+                                <Pencil size={16} />
+                                {t('Edit', 'ફેરફાર', 'संपादन')}
+                            </button>
+                            <button
+                                className="btn"
+                                disabled={printing || logo === undefined}
+                                onClick={async () => {
+                                    setPrinting(true);
+                                    try {
+                                        await download(
+                                            Array.from(paper.current!.querySelectorAll('canvas')),
+                                            'Invoice-' + d.number,
+                                        );
+                                    } catch {
+                                        toast.error(
+                                            t(
+                                                'PDF download failed',
+                                                'PDF ડાઉનલોડ નિષ્ફળ',
+                                                'PDF डाउनलोड विफल',
+                                            ),
+                                        );
+                                    } finally {
+                                        setPrinting(false);
+                                    }
+                                }}
+                            >
+                                <Download size={16} />
+                                {printing ? '…' : 'PDF'}
+                            </button>
+                            <button
+                                className="btn"
+                                disabled={logo === undefined}
+                                onClick={() => window.print()}
+                            >
+                                <Printer size={16} />
+                                {t('Print', 'પ્રિન્ટ', 'प्रिंट')}
+                            </button>
+                            <button
+                                className="btn secondary"
+                                aria-label={t('Close', 'બંધ કરો', 'बंद करें')}
+                                onClick={close}
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+                    </div>
+                    <div className="inv-paper" ref={paper}>
+                        {Array.from({ length: Math.ceil(d.items.length / pageSize) }, (_, i) => (
+                            <Paper key={i} invoice={d} page={i} logo={logo} />
                         ))}
-                    </select>
-                ) : (
-                    <span className="tag">{t('Sample preview', 'નમૂનો', 'नमूना')}</span>
-                )}
-                <div className="inv-actions">
-                    <button className="btn secondary" onClick={create}>
-                        <FilePlus2 size={16} />
-                        {t('New', 'નવું', 'नया')}
-                    </button>
-                    <button className="btn secondary" onClick={() => setEdit(current)}>
-                        <Pencil size={16} />
-                        {t('Edit', 'ફેરફાર', 'संपादन')}
-                    </button>
-                    <button
-                        className="btn"
-                        disabled={printing || logo === undefined}
-                        onClick={async () => {
-                            setPrinting(true);
-                            try {
-                                await download(
-                                    Array.from(paper.current!.querySelectorAll('canvas')),
-                                    'Invoice-' + d.number,
-                                );
-                            } catch {
-                                toast.error(
-                                    t(
-                                        'PDF download failed',
-                                        'PDF ડાઉનલોડ નિષ્ફળ',
-                                        'PDF डाउनलोड विफल',
-                                    ),
-                                );
-                            } finally {
-                                setPrinting(false);
-                            }
-                        }}
-                    >
-                        <Printer size={16} />
-                        {printing ? '…' : t('Print / PDF', 'પ્રિન્ટ / PDF', 'प्रिंट / PDF')}
-                    </button>
-                </div>
-            </div>
-            <div className="inv-paper" ref={paper}>
-                {Array.from({ length: Math.ceil(d.items.length / pageSize) }, (_, i) => (
-                    <Paper key={i} invoice={d} page={i} logo={logo} />
-                ))}
-            </div>
+                    </div>
+                </>
+            )}
             {edit && (
                 <Editor
                     initial={edit}
-                    cancel={() => setEdit(undefined)}
-                    done={(id) => {
-                        choose(id);
+                    cancel={cancel}
+                    done={(saved) => {
+                        choose(saved.id);
+                        setSavedPreview(saved);
                         setEdit(undefined);
-                        window.scrollTo(0, 0);
                     }}
                 />
             )}
-        </section>
+        </dialog>
     );
 }
 function Editor({
@@ -163,18 +240,12 @@ function Editor({
 }: {
     initial: Saved;
     cancel: () => void;
-    done: (id: string) => void;
+    done: (saved: Saved) => void;
 }) {
     const t = useLabel();
     const [d, set] = useState(initial.value);
     const [error, fail] = useState('');
     const [saving, busy] = useState(false);
-    const dialog = useRef<HTMLDialogElement>(null);
-    useEffect(() => {
-        const el = dialog.current!;
-        el.showModal();
-        return () => el.close();
-    }, []);
     const a = totals(d);
     function field(
         key: Exclude<keyof Invoice, 'items'>,
@@ -185,7 +256,7 @@ function Editor({
         const props = {
             name: key,
             required,
-            value: d[key],
+            value: d[key] ?? '',
             onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
                 set({ ...d, [key]: e.target.value }),
             className: 'form-control info-style',
@@ -226,205 +297,189 @@ function Editor({
         });
     }
     return (
-        <dialog className="app-dialog" ref={dialog} onCancel={cancel} aria-labelledby="inv-heading">
-            <form
-                onSubmit={async (e) => {
-                    e.preventDefault();
-                    fail('');
-                    if (
-                        !d.number.trim() ||
-                        !d.company.trim() ||
-                        !d.billTo.trim() ||
-                        d.items.some((l) => !l.description.trim()) ||
-                        !Number.isSafeInteger(a.grand) ||
-                        a.balance < 0
-                    ) {
-                        fail(
-                            t('Check invoice details', 'ઇન્વૉઇસની વિગતો તપાસો', 'इनवॉइस विवरण जाँचें'),
-                        );
-                        return;
-                    }
-                    const id = initial.id || prefix + uid();
-                    busy(true);
-                    try {
-                        const saved = await db.transaction('rw', db.settings, async () => {
-                            const rows = (await db.settings
-                                .where('id')
-                                .startsWith(prefix)
-                                .toArray()) as Saved[];
-                            if (
-                                rows.some(
-                                    (r) =>
-                                        r.id !== id &&
-                                        r.value.number.trim().toLowerCase() ===
-                                            d.number.trim().toLowerCase(),
-                                )
+        <form
+            onSubmit={async (e) => {
+                e.preventDefault();
+                fail('');
+                if (
+                    !d.number.trim() ||
+                    !d.company.trim() ||
+                    !d.billTo.trim() ||
+                    d.items.some((l) => !l.description.trim()) ||
+                    !Number.isSafeInteger(a.grand) ||
+                    a.balance < 0
+                ) {
+                    fail(t('Check invoice details', 'ઇન્વૉઇસની વિગતો તપાસો', 'इनवॉइस विवरण जाँचें'));
+                    return;
+                }
+                const id = initial.id || prefix + uid();
+                busy(true);
+                try {
+                    const saved = await db.transaction('rw', db.settings, async () => {
+                        const rows = (await db.settings
+                            .where('id')
+                            .startsWith(prefix)
+                            .toArray()) as Saved[];
+                        if (
+                            rows.some(
+                                (r) =>
+                                    r.id !== id &&
+                                    r.value.number.trim().toLowerCase() ===
+                                        d.number.trim().toLowerCase(),
                             )
-                                return false;
-                            await db.settings.put({ id, value: { ...d, number: d.number.trim() } });
-                            return true;
-                        });
-                        if (saved) done(id);
-                        else
-                            fail(
-                                t(
-                                    'Invoice number already exists',
-                                    'ઇન્વૉઇસ નંબર પહેલેથી છે',
-                                    'इनवॉइस नंबर पहले से है',
-                                ),
-                            );
-                    } catch {
-                        fail(t('Could not save', 'સાચવી શકાયું નહીં', 'सहेजा नहीं जा सका'));
-                    } finally {
-                        busy(false);
-                    }
-                }}
-            >
-                <header>
-                    <h2 id="inv-heading">
-                        {initial.id || initial.value === sample
-                            ? t('Edit invoice', 'ઇન્વૉઇસમાં ફેરફાર', 'इनवॉइस संपादन')
-                            : t('New invoice', 'નવું ઇન્વૉઇસ', 'नया इनवॉइस')}
-                    </h2>
-                    <button
-                        type="button"
-                        className="btn secondary"
-                        aria-label={t('Close', 'બંધ કરો', 'बंद करें')}
-                        onClick={cancel}
-                    >
-                        <X size={18} />
-                    </button>
-                </header>
-                <div className="dialog-body">
-                    <h3>{t('Invoice & seller', 'ઇન્વૉઇસ અને વેચનાર', 'इनवॉइस और विक्रेता')}</h3>
-                    <div className="inv-grid">
-                        {field('title', t('Title', 'શીર્ષક', 'शीर्षक'), 'text', true)}
-                        {field('number', t('Invoice no.', 'ઇન્વૉઇસ નં.', 'इनवॉइस नं.'), 'text', true)}
-                        {field('date', t('Date', 'તારીખ', 'तारीख'), 'date', true)}
-                        {field(
-                            'company',
-                            t('Company name', 'કંપનીનું નામ', 'कंपनी का नाम'),
-                            'text',
-                            true,
-                        )}
-                        {field('address', t('Address', 'સરનામું', 'पता'))}
-                        {field('gstin', 'GSTIN')}
-                        {field('email', t('Email', 'ઈમેલ', 'ईमेल'), 'email')}
-                        {field('pan', 'PAN')}
-                    </div>
-                    <h3>{t('Customer & payment', 'ગ્રાહક અને ચુકવણી', 'ग्राहक और भुगतान')}</h3>
-                    <div className="inv-grid">
-                        {field('billTo', t('Bill to', 'બિલ કોને', 'बिल प्राप्तकर्ता'), 'text', true)}
-                        {field('party', t('Party name', 'પાર્ટીનું નામ', 'पार्टी का नाम'))}
-                        {field('buyerAddress', t('Address', 'સરનામું', 'पता'))}
-                        {field('buyerEmail', t('Email', 'ઈમેલ', 'ईमेल'), 'email')}
-                        {field('buyerGstin', 'GSTIN')}
-                        {field(
-                            'due',
-                            t('Payment due date', 'ચુકવણીની તારીખ', 'भुगतान की अंतिम तारीख'),
-                            'date',
-                        )}
-                        {field('mode', t('Payment mode', 'ચુકવણીની રીત', 'भुगतान विधि'))}
-                    </div>
-                    <h3>{t('Items', 'વસ્તુઓ', 'वस्तुएँ')}</h3>
-                    {d.items.map((l, i) => (
-                        <div className="inv-line" key={i}>
-                            {(['description', 'hsn', 'qty', 'rate', 'amount'] as const).map(
-                                (k, j) => (
-                                    <label key={k}>
-                                        {
-                                            [
-                                                t('Description', 'વિગત', 'विवरण'),
-                                                'HSN',
-                                                t('Qty', 'જથ્થો', 'मात्रा'),
-                                                t('Rate', 'ભાવ', 'दर'),
-                                                t('Amount', 'રકમ', 'राशि'),
-                                            ][j]
-                                        }
-                                        <input
-                                            name={k}
-                                            className="form-control info-style"
-                                            type={j < 2 ? 'text' : 'number'}
-                                            required={j !== 1 && j !== 4}
-                                            min={j === 2 ? 0.001 : 0}
-                                            max={j === 2 ? 1000000 : 1000000000}
-                                            step={j === 2 ? '.001' : '.01'}
-                                            maxLength={j ? 14 : 100}
-                                            value={l[k]}
-                                            placeholder={
-                                                k === 'amount'
-                                                    ? (lineAmount(l) / 100).toFixed(2)
-                                                    : ''
-                                            }
-                                            onChange={(e) => update(i, k, e.target.value)}
-                                        />
-                                    </label>
-                                ),
-                            )}
-                            <button
-                                className="btn secondary"
-                                type="button"
-                                aria-label={t('Remove item', 'વસ્તુ દૂર કરો', 'वस्तु हटाएँ')}
-                                disabled={d.items.length === 1}
-                                onClick={() =>
-                                    set({ ...d, items: d.items.filter((_, j) => j !== i) })
+                        )
+                            return false;
+                        const record = {
+                            ...initial,
+                            id,
+                            value: { ...d, number: d.number.trim() },
+                        };
+                        await db.settings.put(record);
+                        return record;
+                    });
+                    if (saved) done(saved);
+                    else
+                        fail(
+                            t(
+                                'Invoice number already exists',
+                                'ઇન્વૉઇસ નંબર પહેલેથી છે',
+                                'इनवॉइस नंबर पहले से है',
+                            ),
+                        );
+                } catch {
+                    fail(t('Could not save', 'સાચવી શકાયું નહીં', 'सहेजा नहीं जा सका'));
+                } finally {
+                    busy(false);
+                }
+            }}
+        >
+            <header>
+                <h2 id="inv-heading" tabIndex={-1}>
+                    {initial.id || initial.value === sample
+                        ? t('Edit invoice', 'ઇન્વૉઇસમાં ફેરફાર', 'इनवॉइस संपादन')
+                        : t('New invoice', 'નવું ઇન્વૉઇસ', 'नया इनवॉइस')}
+                </h2>
+                <button
+                    type="button"
+                    className="btn secondary"
+                    aria-label={t('Close', 'બંધ કરો', 'बंद करें')}
+                    onClick={cancel}
+                >
+                    <X size={18} />
+                </button>
+            </header>
+            <div className="dialog-body">
+                <h3>{t('Invoice & seller', 'ઇન્વૉઇસ અને વેચનાર', 'इनवॉइस और विक्रेता')}</h3>
+                <div className="inv-grid">
+                    {field('title', t('Title', 'શીર્ષક', 'शीर्षक'), 'text', true)}
+                    {field('number', t('Invoice no.', 'ઇન્વૉઇસ નં.', 'इनवॉइस नं.'), 'text', true)}
+                    {field('date', t('Date', 'તારીખ', 'तारीख'), 'date', true)}
+                    {field('company', t('Company name', 'કંપનીનું નામ', 'कंपनी का नाम'), 'text', true)}
+                    {field('address', t('Address', 'સરનામું', 'पता'))}
+                    {field('gstin', 'GSTIN')}
+                    {field('email', t('Email', 'ઈમેલ', 'ईमेल'), 'email')}
+                    {field('pan', 'PAN')}
+                </div>
+                <h3>{t('Customer & payment', 'ગ્રાહક અને ચુકવણી', 'ग्राहक और भुगतान')}</h3>
+                <div className="inv-grid">
+                    {field('billTo', t('Bill to', 'બિલ કોને', 'बिल प्राप्तकर्ता'), 'text', true)}
+                    {field('party', t('Party name', 'પાર્ટીનું નામ', 'पार्टी का नाम'))}
+                    {field('buyerAddress', t('Address', 'સરનામું', 'पता'))}
+                    {field('buyerEmail', t('Email', 'ઈમેલ', 'ईमेल'), 'email')}
+                    {field('buyerPhone', t('Mobile number', 'મોબાઇલ નંબર', 'मोबाइल नंबर'), 'tel')}
+                    {field('buyerGstin', 'GSTIN')}
+                    {field(
+                        'due',
+                        t('Payment due date', 'ચુકવણીની તારીખ', 'भुगतान की अंतिम तारीख'),
+                        'date',
+                    )}
+                    {field('mode', t('Payment mode', 'ચુકવણીની રીત', 'भुगतान विधि'))}
+                </div>
+                <h3>{t('Items', 'વસ્તુઓ', 'वस्तुएँ')}</h3>
+                {d.items.map((l, i) => (
+                    <div className="inv-line" key={i}>
+                        {(['description', 'hsn', 'qty', 'rate', 'amount'] as const).map((k, j) => (
+                            <label key={k}>
+                                {
+                                    [
+                                        t('Description', 'વિગત', 'विवरण'),
+                                        'HSN',
+                                        t('Qty', 'જથ્થો', 'मात्रा'),
+                                        t('Rate', 'ભાવ', 'दर'),
+                                        t('Amount', 'રકમ', 'राशि'),
+                                    ][j]
                                 }
-                            >
-                                <Trash2 size={16} />
-                            </button>
-                        </div>
-                    ))}
-                    <button
-                        className="btn secondary"
-                        type="button"
-                        onClick={() => set({ ...d, items: [...d.items, blankLine()] })}
-                    >
-                        + {t('Add item', 'વસ્તુ ઉમેરો', 'वस्तु जोड़ें')}
-                    </button>
-                    <h3>{t('Tax & totals', 'કર અને કુલ', 'कर और कुल')}</h3>
-                    <div className="inv-grid">
-                        {field('tax', t('Tax name', 'કરનું નામ', 'कर का नाम'))}
-                        {field('percent', t('Tax %', 'કર %', 'कर %'), 'number', true)}
-                        {field(
-                            'received',
-                            t('Balance received', 'મળેલી રકમ', 'प्राप्त राशि'),
-                            'number',
-                        )}
-                        {field(
-                            'terms',
-                            t('Terms & conditions', 'નિયમો અને શરતો', 'नियम और शर्तें'),
-                            'textarea',
-                        )}
-                        {field(
-                            'words',
-                            t('Amount in words (auto)', 'શબ્દોમાં રકમ (આપમેળે)', 'राशि शब्दों में (स्वतः)'),
-                            'textarea',
-                        )}
-                        <div>
-                            {field('signature', t('For company', 'કંપની વતી', 'कंपनी की ओर से'))}
-                            {field(
-                                'signer',
-                                t('Authorised signatory', 'અધિકૃત સહી', 'अधिकृत हस्ताक्षर'),
-                            )}
-                        </div>
+                                <input
+                                    name={k}
+                                    className="form-control info-style"
+                                    type={j < 2 ? 'text' : 'number'}
+                                    required={j !== 1 && j !== 4}
+                                    min={j === 2 ? 0.001 : 0}
+                                    max={j === 2 ? 1000000 : 1000000000}
+                                    step={j === 2 ? '.001' : '.01'}
+                                    maxLength={j ? 14 : 100}
+                                    value={l[k]}
+                                    placeholder={
+                                        k === 'amount' ? (lineAmount(l) / 100).toFixed(2) : ''
+                                    }
+                                    onChange={(e) => update(i, k, e.target.value)}
+                                />
+                            </label>
+                        ))}
+                        <button
+                            className="btn secondary"
+                            type="button"
+                            aria-label={t('Remove item', 'વસ્તુ દૂર કરો', 'वस्तु हटाएँ')}
+                            disabled={d.items.length === 1}
+                            onClick={() => set({ ...d, items: d.items.filter((_, j) => j !== i) })}
+                        >
+                            <Trash2 size={16} />
+                        </button>
+                    </div>
+                ))}
+                <button
+                    className="btn secondary"
+                    type="button"
+                    onClick={() => set({ ...d, items: [...d.items, blankLine()] })}
+                >
+                    + {t('Add item', 'વસ્તુ ઉમેરો', 'वस्तु जोड़ें')}
+                </button>
+                <h3>{t('Tax & totals', 'કર અને કુલ', 'कर और कुल')}</h3>
+                <div className="inv-grid">
+                    {field('tax', t('Tax name', 'કરનું નામ', 'कर का नाम'))}
+                    {field('percent', t('Tax %', 'કર %', 'कर %'), 'number', true)}
+                    {field('received', t('Balance received', 'મળેલી રકમ', 'प्राप्त राशि'), 'number')}
+                    {field(
+                        'terms',
+                        t('Terms & conditions', 'નિયમો અને શરતો', 'नियम और शर्तें'),
+                        'textarea',
+                    )}
+                    {field(
+                        'words',
+                        t('Amount in words (auto)', 'શબ્દોમાં રકમ (આપમેળે)', 'राशि शब्दों में (स्वतः)'),
+                        'textarea',
+                    )}
+                    <div>
+                        {field('signature', t('For company', 'કંપની વતી', 'कंपनी की ओर से'))}
+                        {field('signer', t('Authorised signatory', 'અધિકૃત સહી', 'अधिकृत हस्ताक्षर'))}
                     </div>
                 </div>
-                <footer>
-                    {error && <span role="alert">{error}</span>}
-                    <div>
-                        {t('Balance due', 'બાકી રકમ', 'बकाया')} ₹{money(a.balance)}{' '}
-                        <strong>
-                            {t('Grand total', 'કુલ રકમ', 'कुल राशि')} ₹{money(a.grand)}
-                        </strong>
-                    </div>
-                    <button type="button" className="btn secondary" onClick={cancel}>
-                        {t('Cancel', 'રદ કરો', 'रद्द करें')}
-                    </button>
-                    <button type="submit" className="btn" disabled={saving}>
-                        {t('Save & preview', 'સાચવો અને જુઓ', 'सहेजें और देखें')}
-                    </button>
-                </footer>
-            </form>
-        </dialog>
+            </div>
+            <footer>
+                {error && <span role="alert">{error}</span>}
+                <div>
+                    {t('Balance due', 'બાકી રકમ', 'बकाया')} ₹{money(a.balance)}{' '}
+                    <strong>
+                        {t('Grand total', 'કુલ રકમ', 'कुल राशि')} ₹{money(a.grand)}
+                    </strong>
+                </div>
+                <button type="button" className="btn secondary" onClick={cancel}>
+                    {t('Cancel', 'રદ કરો', 'रद्द करें')}
+                </button>
+                <button type="submit" className="btn" disabled={saving}>
+                    {t('Save & preview', 'સાચવો અને જુઓ', 'सहेजें और देखें')}
+                </button>
+            </footer>
+        </form>
     );
 }

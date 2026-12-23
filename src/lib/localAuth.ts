@@ -22,9 +22,12 @@ async function request<T>(body: object): Promise<T> {
     return response.json();
 }
 export const hasAdmin = () => request<boolean>({ action: 'status' });
+export const registeredLogin = () => request<string | null>({ action: 'registration' });
 export const currentIdentity = () => request<Identity | null>({ action: 'identity' });
-export const signIn = (role: Role, login: string, password: string) =>
-    request<boolean>({ action: 'signin', role, login, password });
+export const signIn = (login: string, password: string) =>
+    request<boolean>({ action: 'signin', login, password });
+export const signUp = (login: string, password: string) =>
+    request<boolean>({ action: 'signup', login, password });
 export const saveUser = (change: UserChange) => request<string>(change);
 export const trackingData = () =>
     request<{ users: Identity[]; sessions: UserSession[] }>({ action: 'tracking' });

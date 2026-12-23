@@ -61,11 +61,15 @@ export function UsersPage() {
         }
         load();
         addEventListener('storage', load);
-        return () => removeEventListener('storage', load);
+        addEventListener('focus', load);
+        return () => {
+            removeEventListener('storage', load);
+            removeEventListener('focus', load);
+        };
     }, [storageError]);
     const labels = {
         add: l('Add user', 'યુઝર ઉમેરો', 'यूज़र जोड़ें'),
-        email: l('Change email', 'ઈમેલ બદલો', 'ईमेल बदलें'),
+        email: l('Change user ID', 'યુઝર ID બદલો', 'यूज़र आईडी बदलें'),
         password: l('Reset password', 'પાસવર્ડ બદલો', 'पासवर्ड बदलें'),
     };
     function edit(next?: Editor) {
@@ -74,7 +78,7 @@ export function UsersPage() {
         fail('');
         reveal(false);
     }
-    const emailLabel = l('Email', 'ઈમેલ', 'ईमेल');
+    const emailLabel = l('User ID', 'યુઝર ID', 'यूज़र आईडी');
     const nameLabel = l('Full name', 'પૂરું નામ', 'पूरा नाम');
     async function submit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -99,12 +103,12 @@ export function UsersPage() {
             if (result !== 'saved') {
                 const messages: Record<string, string> = {
                     duplicate: l(
-                        'This email is already in use.',
-                        'આ ઈમેલ પહેલેથી વપરાય છે.',
-                        'यह ईमेल पहले से उपयोग में है।',
+                        'This ID is already in use.',
+                        'આ ID પહેલેથી વપરાય છે.',
+                        'यह आईडी पहले से उपयोग में है।',
                     ),
-                    same: l('Enter a different email.', 'બીજું ઈમેલ લખો.', 'दूसरा ईमेल दर्ज करें।'),
-                    email: l('Enter a valid email.', 'યોગ્ય ઈમેલ લખો.', 'सही ईमेल दर्ज करें।'),
+                    same: l('Enter a different user ID.', 'બીજું ID લખો.', 'दूसरा आईडी दर्ज करें।'),
+                    email: l('Enter a valid user ID.', 'યોગ્ય ID લખો.', 'सही आईडी दर्ज करें।'),
                     stale: l('Select the user again.', 'ફરી યુઝર પસંદ કરો.', 'यूज़र फिर चुनें।'),
                     name: l('Enter a name.', 'નામ લખો.', 'नाम दर्ज करें।'),
                 };
@@ -199,7 +203,8 @@ export function UsersPage() {
                                         <input
                                             className="form-control info-style"
                                             name="email"
-                                            type="email"
+                                            type="text"
+                                            pattern="\S+"
                                             autoComplete="off"
                                             required
                                             maxLength={254}

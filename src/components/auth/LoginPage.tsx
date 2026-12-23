@@ -1,25 +1,36 @@
 'use client';
 import { useEffect, useState, type ReactNode } from 'react';
-import { UserRound, ShieldCheck, Eye, EyeOff, ArrowRight } from 'lucide-react';
-import { hasAdmin, setupAdmin, signIn, type Role } from '@/lib/localAuth';
+import { UserPlus, LogIn, Eye, EyeOff, ArrowRight } from 'lucide-react';
+import { hasAdmin, registeredLogin, setupAdmin, signIn, signUp } from '@/lib/localAuth';
 import { useLanguage } from '../layout/language';
 import { Brand } from '../layout/Brand';
 import { navigateClientSide } from '@/lib/utils/navigation';
 
-export function LoginPage({ picker }: { picker: ReactNode }) {
+export function LoginPage({ picker, signup: requested }: { picker: ReactNode; signup: boolean }) {
+    const [registered, remember] = useState<string | null>();
+    const signup = requested && registered === null;
+    useEffect(() => {
+        if (requested && registered) {
+            history.replaceState({}, '', '/signin');
+            window.dispatchEvent(new PopStateEvent('popstate'));
+        }
+    }, [requested, registered]);
     const language = useLanguage();
     const l = (en: string, gu: string, hi: string) =>
         language === 'gu' ? gu : language === 'hi' ? hi : en;
     const [setup, setSetup] = useState(false);
-    const [role, changeRole] = useState<Role>('user');
     const [show, reveal] = useState(false);
     const [error, fail] = useState('');
     const [notice, setNotice] = useState(false);
     const [busy, setBusy] = useState(false);
-    const admin = setup || role === 'admin';
+    const creating = setup || signup;
+    const signInTitle = l('Sign In', 'સાઇન ઇન', 'साइन इन');
+    const signUpTitle = l('Sign Up', 'સાઇન અપ', 'साइन अप');
     const title = setup
         ? l('Set up admin', 'એડમિન બનાવો', 'एडमिन बनाएँ')
-        : l('Sign in', 'સાઇન ઇન', 'साइन इन');
+        : signup
+          ? signUpTitle
+          : signInTitle;
     const storageError = l(
         'Check the server connection and try again.',
         'સર્વર કનેક્શન તપાસીને ફરી પ્રયાસ કરો.',
@@ -27,9 +38,24 @@ export function LoginPage({ picker }: { picker: ReactNode }) {
     );
     const [configured, setConfigured] = useState(true);
     useEffect(() => {
-        hasAdmin()
-            .then(setConfigured)
-            .catch(() => fail(storageError));
+        let active = true;
+        function refresh() {
+            Promise.all([hasAdmin(), registeredLogin()])
+                .then(([configured, login]) => {
+                    if (!active) return;
+                    setConfigured(configured);
+                    remember(login);
+                })
+                .catch(() => {
+                    if (active) fail(storageError);
+                });
+        }
+        refresh();
+        window.addEventListener('focus', refresh);
+        return () => {
+            active = false;
+            window.removeEventListener('focus', refresh);
+        };
     }, [storageError]);
 
     const submit = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -39,19 +65,21 @@ export function LoginPage({ picker }: { picker: ReactNode }) {
             password = String(data.get('password'));
         fail('');
         setNotice(false);
-        if (setup && password !== data.get('confirm')) {
+        if (creating && password !== data.get('confirm')) {
             fail(l('Passwords do not match.', 'પાસવર્ડ સરખા નથી.', 'पासवर्ड मेल नहीं खाते।'));
             return;
         }
         setBusy(true);
         try {
-            if (setup) {
-                const ok = await setupAdmin(
-                    login,
-                    password,
-                    String(data.get('code')).trim(),
-                    data.has('import'),
-                );
+            if (creating) {
+                const ok = signup
+                    ? await signUp(login, password)
+                    : await setupAdmin(
+                          login,
+                          password,
+                          String(data.get('code')).trim(),
+                          data.has('import'),
+                      );
                 if (!ok) {
                     if (await hasAdmin()) {
                         setConfigured(true);
@@ -67,26 +95,33 @@ export function LoginPage({ picker }: { picker: ReactNode }) {
                     return;
                 }
                 setConfigured(true);
+                if (signup) remember(login);
                 setNotice(true);
                 setSetup(false);
                 reveal(false);
-                changeRole('admin');
-                navigateClientSide('/login');
-            } else if (await signIn(role, login, password)) {
+
+                navigateClientSide('/signin');
+            } else if (await signIn(login, password)) {
                 location.replace('/');
                 return;
             } else
                 fail(
                     l(
-                        'Incorrect ID or password for this role.',
-                        'આ ભૂમિકા માટે ID અથવા પાસવર્ડ ખોટો છે.',
-                        'इस भूमिका के लिए आईडी या पासवर्ड गलत है।',
+                        'Incorrect ID or password.',
+                        'ID અથવા પાસવર્ડ ખોટો છે.',
+                        'आईडी या पासवर्ड गलत है।',
                     ),
                 );
         } catch (e) {
+            if (e instanceof Error && e.message === '409') {
+                location.replace('/signin');
+                return;
+            }
             fail(
                 e instanceof Error && e.message === '403'
-                    ? l('Check the setup key.', 'સેટઅપ કી તપાસો.', 'सेटअप कुंजी जाँचें।')
+                    ? signup
+                        ? l('Admin setup is pending.', 'એડમિન સેટઅપ બાકી છે.', 'एडमिन सेटअप बाकी है।')
+                        : l('Check the setup key.', 'સેટઅપ કી તપાસો.', 'सेटअप कुंजी जाँचें।')
                     : e instanceof Error && e.message === '429'
                       ? l(
                             'Try again in a minute.',
@@ -107,48 +142,29 @@ export function LoginPage({ picker }: { picker: ReactNode }) {
                     <Brand withTagline />
                 </div>
                 <h1>{title}</h1>
-                <p className="auth-subtitle">
-                    {setup
-                        ? l(
-                              'Set the shared admin ID and password.',
-                              'શેર કરેલ એડમિન ID અને પાસવર્ડ નક્કી કરો.',
-                              'साझा एडमिन आईडी और पासवर्ड चुनें।',
-                          )
-                        : l(
-                              'Choose your account type to continue.',
-                              'આગળ વધવા માટે ખાતાનો પ્રકાર પસંદ કરો.',
-                              'आगे बढ़ने के लिए खाते का प्रकार चुनें।',
-                          )}
-                </p>
-                {
+                {registered === null && (
                     <div className="login-roles">
-                        {(['user', 'admin'] as const).map((r) => (
+                        {[false, true].map((register) => (
                             <button
-                                key={r}
-                                disabled={busy}
+                                key={String(register)}
                                 type="button"
-                                aria-pressed={role === r}
+                                disabled={busy}
+                                aria-pressed={!setup && signup === register}
                                 onClick={() => {
                                     setSetup(false);
-                                    changeRole(r);
                                     fail('');
                                     setNotice(false);
                                     reveal(false);
+                                    navigateClientSide(register ? '/signup' : '/signin');
                                 }}
                             >
-                                {r === 'admin' ? (
-                                    <ShieldCheck size={17} />
-                                ) : (
-                                    <UserRound size={17} />
-                                )}
-                                {r === 'admin'
-                                    ? l('Admin', 'એડમિન', 'एडमिन')
-                                    : l('User', 'યુઝર', 'यूज़र')}
+                                {register ? <UserPlus size={17} /> : <LogIn size={17} />}
+                                {register ? signUpTitle : signInTitle}
                             </button>
                         ))}
                     </div>
-                }
-                {!configured && admin && !setup && (
+                )}
+                {!configured && !signup && !setup && (
                     <button
                         type="button"
                         className="btn btn-link"
@@ -161,18 +177,19 @@ export function LoginPage({ picker }: { picker: ReactNode }) {
                         {l('Set up admin', 'એડમિન બનાવો', 'एडमिन बनाएँ')}
                     </button>
                 )}
-                <form key={title + role} onSubmit={submit}>
+                <form key={setup ? 'setup' : signup ? 'signup' : 'signin'} onSubmit={submit}>
                     <label>
-                        {admin
+                        {setup
                             ? l('Admin ID', 'એડમિન ID', 'एडमिन आईडी')
                             : l('Email or user ID', 'ઈમેલ અથવા યુઝર ID', 'ईमेल या यूज़र आईडी')}
                         <input
                             name="login"
+                            defaultValue={creating ? '' : (registered ?? '')}
                             className="form-control info-style"
                             autoComplete="username"
                             required
                             pattern="\S+"
-                            maxLength={admin ? 80 : 254}
+                            maxLength={setup ? 80 : 254}
                         />
                     </label>
                     <label htmlFor="login-password">{l('Password', 'પાસવર્ડ', 'पासवर्ड')}</label>
@@ -182,12 +199,12 @@ export function LoginPage({ picker }: { picker: ReactNode }) {
                             name="password"
                             className="form-control info-style"
                             type={show ? 'text' : 'password'}
-                            autoComplete={setup ? 'new-password' : 'current-password'}
+                            autoComplete={creating ? 'new-password' : 'current-password'}
                             required
                             minLength={8}
                             maxLength={128}
                             placeholder={
-                                setup
+                                creating
                                     ? l(
                                           'At least 8 characters',
                                           'ઓછામાં ઓછા 8 અક્ષર',
@@ -205,7 +222,7 @@ export function LoginPage({ picker }: { picker: ReactNode }) {
                             {show ? <EyeOff size={18} /> : <Eye size={18} />}
                         </button>
                     </div>
-                    {setup && (
+                    {creating && (
                         <label>
                             {l('Confirm password', 'પાસવર્ડ ફરી લખો', 'पासवर्ड फिर लिखें')}
                             <input
@@ -264,19 +281,6 @@ export function LoginPage({ picker }: { picker: ReactNode }) {
                         <ArrowRight size={17} />
                     </button>
                 </form>
-                <div className="auth-note">
-                    {l(
-                        configured
-                            ? 'Use the same account on all devices.'
-                            : 'First time? Select Admin to set up your account.',
-                        configured
-                            ? 'બધા ડિવાઇસ પર એક જ ખાતું વાપરો.'
-                            : 'પહેલી વાર ખાતું બનાવવા Admin પસંદ કરો.',
-                        configured
-                            ? 'सभी डिवाइस पर एक ही खाता इस्तेमाल करें।'
-                            : 'पहली बार खाता बनाने के लिए एडमिन चुनें।',
-                    )}
-                </div>
             </section>
         </main>
     );

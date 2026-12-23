@@ -25,7 +25,7 @@ export const sample = {
     signer: 'Authorised Signatory',
     items: [{ description: 'Laptop', hsn: '', qty: '1', rate: '10000', amount: '' }],
 };
-export type Invoice = typeof sample;
+export type Invoice = typeof sample & { buyerPhone?: string };
 export function newInvoice(base: Invoice, number: string): Invoice {
     const now = new Date();
     return {
@@ -47,6 +47,7 @@ export function newInvoice(base: Invoice, number: string): Invoice {
         party: '',
         buyerAddress: '',
         buyerEmail: '',
+        buyerPhone: '',
         buyerGstin: '',
         due: '',
         mode: '',

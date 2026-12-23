@@ -26,7 +26,7 @@ export function draw(
     box(30, 228, 398, 154, blue);
     box(428, 228, 382, 154, blue);
     text('Bill To: ' + d.billTo, 37, 255, 382, 19, true, 'left', navy);
-    text(d.party, 37, 277, 382);
+    text([d.party, d.buyerPhone].filter(Boolean).join(' · '), 37, 277, 382);
     block('ADDRESS: ' + d.buyerAddress, 37, 282, 382, 49);
     text('Email ID: ' + d.buyerEmail, 37, 349, 382);
     text('GSTIN: ' + d.buyerGstin, 37, 370, 382);

@@ -1,3 +1,4 @@
+import { SearchSelect } from '@/components/common/SearchSelect';
 import { useTranslation } from '@/components/layout/language';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { pageSizes } from './tableSettings';
@@ -28,7 +29,7 @@ export function TablePagination({
         <div className="table-pages d-flex flex-wrap align-items-center d-print-none">
             <label className="d-flex align-items-center me-auto">
                 {t('પેજ દીઠ')}{' '}
-                <select
+                <SearchSelect
                     value={size}
                     onChange={(event) => {
                         setSize(Number(event.target.value));
@@ -38,7 +39,7 @@ export function TablePagination({
                     {pageSizes.map((n) => (
                         <option key={n}>{n}</option>
                     ))}
-                </select>
+                </SearchSelect>
             </label>
             <span aria-live="polite">
                 {start + 1}–{Math.min(start + size, total)} / {total}

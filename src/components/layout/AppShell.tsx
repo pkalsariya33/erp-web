@@ -1,4 +1,5 @@
 'use client';
+import { SearchSelect } from '@/components/common/SearchSelect';
 
 import { useEffect, useState } from 'react';
 import { Brand, brandName, tagline } from './Brand';
@@ -13,8 +14,9 @@ import { useBookSync } from '@/lib/sync/useBookSync';
 import { LoginPage } from '../auth/LoginPage';
 import { currentIdentity, signOut, type Identity } from '@/lib/localAuth';
 import { LogOut } from 'lucide-react';
-const userRoutes = ['/', '/cash-book', '/invoice'];
-const authPaths = ['/login', '/signin', '/forgot-password', '/verify-otp'];
+const userRoutes = ['/', '/customers', '/cash-book', '/backup'];
+const sidebarRoutes = ['/', '/customers', '/settings', '/backup', '/users'];
+const authPaths = ['/login', '/signin', '/signup', '/forgot-password', '/verify-otp'];
 export function AppShell() {
     const [language, setLanguage] = useState<Language>('en');
     const t = translator(language);
@@ -33,15 +35,16 @@ export function AppShell() {
     const [route, setRoute] = useState('/');
     const [startup, setStartup] = useState<'loading' | 'ready' | 'error'>('loading');
     const [startupError, setStartupError] = useState('');
-    const [menuOpen, setMenuOpen] = useState(false);
     const [identity, setIdentity] = useState<Identity | null>(null);
     const admin = identity?.role === 'admin';
     useBookSync(startup === 'ready' && admin);
     const startDatabase = () => {
         setStartup('loading');
         setStartupError('');
+        let checkingSession = true;
         currentIdentity()
             .then(async (account) => {
+                checkingSession = false;
                 if (account) {
                     await initialize(account.role === 'user' ? account.id : undefined);
                     if (
@@ -51,7 +54,7 @@ export function AppShell() {
                         history.replaceState({}, '', '/');
                         setRoute('/');
                     }
-                } else if (!['/login', '/signin'].includes(location.pathname)) {
+                } else if (!['/login', '/signin', '/signup'].includes(location.pathname)) {
                     history.replaceState({}, '', '/login');
                     setRoute('/login');
                 }
@@ -59,8 +62,12 @@ export function AppShell() {
             })
             .then(() => setStartup('ready'))
             .catch((error: unknown) => {
-                console.error('Database startup failed:', error);
-                setStartupError(error instanceof Error ? error.message : 'ડેટાબેઝ શરૂ થઈ શક્યું નથી.');
+                console.error('Startup failed:', error);
+                setStartupError(
+                    checkingSession
+                        ? 'સર્વર સાથે જોડાણ થયું નથી'
+                        : 'Browserમાં આ site માટે IndexedDB ચાલુ છે તેની ખાતરી કરીને ફરી પ્રયત્ન કરો.',
+                );
                 setStartup('error');
             });
     };
@@ -108,7 +115,6 @@ export function AppShell() {
                 <section className="startup-card">
                     <h1>{t('ડેટા ખોલી શકાયા નથી')}</h1>
                     <p>{t(startupError)}</p>
-                    <p>{t('Browserમાં આ site માટે IndexedDB ચાલુ છે તેની ખાતરી કરીને ફરી પ્રયત્ન કરો.')}</p>
                     <button className="btn mt-2" onClick={startDatabase}>
                         {t('ફરી પ્રયત્ન કરો')}{' '}
                     </button>
@@ -116,7 +122,7 @@ export function AppShell() {
             </main>
         );
     const languagePicker = (
-        <select
+        <SearchSelect
             className="info-style form-select language-select w-auto"
             aria-label={t('ભાષા')}
             value={language}
@@ -139,32 +145,24 @@ export function AppShell() {
             <option lang="en" value="en">
                 English
             </option>
-        </select>
+        </SearchSelect>
     );
     if (!identity)
         return (
             <LanguageContext.Provider value={language}>
-                <LoginPage picker={languagePicker} />
+                <LoginPage signup={route === '/signup'} picker={languagePicker} />
             </LanguageContext.Provider>
         );
-    const visibleMenu = admin
-        ? menuItems
-        : userRoutes.map((path) => menuItems.find((item) => item.path === path)!);
+    const visibleMenu = menuItems.filter(
+        ({ path }) => sidebarRoutes.includes(path) && (admin || userRoutes.includes(path)),
+    );
     const activeRoute =
         (!admin && !userRoutes.includes(route)) || authPaths.includes(route) ? '/' : route;
     const logout = language === 'gu' ? 'સાઇન આઉટ' : language === 'hi' ? 'साइन आउट' : 'Sign out';
     return (
         <LanguageContext.Provider value={language}>
             <div className="shell min-vh-100 w-100" lang={language}>
-                {menuOpen && (
-                    <button
-                        className="drawer-backdrop"
-                        aria-label={t('મેનુ બંધ કરો')}
-                        onClick={() => setMenuOpen(false)}
-                    />
-                )}
-
-                <aside className={menuOpen ? 'side open' : 'side'}>
+                <aside className="side">
                     <div className="brand">
                         <Brand />
                     </div>
@@ -178,27 +176,29 @@ export function AppShell() {
                                 onClick={(e) => {
                                     e.preventDefault();
                                     navigateClientSide(path);
-                                    setMenuOpen(false);
+                                    window.scrollTo({ top: 0, behavior: 'instant' });
                                 }}
                             >
                                 <Icon size={18} strokeWidth={1.8} />
-                                <span>{t(label)}</span>
+                                <span className="d-none d-lg-inline">{t(label)}</span>
+                                <span className="d-lg-none">
+                                    {path === '/customers'
+                                        ? t('ગ્રાહકો')
+                                        : path === '/'
+                                          ? t('હોમ')
+                                          : t(label)}
+                                </span>
                             </a>
                         ))}
                     </nav>
                 </aside>
                 <main className="main flex-fill">
                     <header className="top account-top">
-                        <button
-                            className="menu-toggle btn secondary d-lg-none"
-                            aria-label={t('મેનુ ખોલો')}
-                            onClick={() => setMenuOpen(!menuOpen)}
-                        >
-                            ☰
-                        </button>
+                        <div className="mobile-logo d-lg-none">
+                            <Brand />
+                        </div>
                         <div className="top-title">
                             <b className="d-none d-lg-block">{tagline[language]}</b>
-                            <b className="d-lg-none">{brandName[language]}</b>
                         </div>
                         <span className="login-name">{identity.name}</span>
                         {languagePicker}

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import './globals.css';
+
 import { Toaster } from 'sonner';
 
 export const metadata: Metadata = {
@@ -8,7 +9,7 @@ export const metadata: Metadata = {
     description: 'VeparSutra — The Formula for Smart Business.',
     icons: { apple: '/icon-192.png' },
 };
-export const viewport: Viewport = { themeColor: '#1E3A8A' };
+export const viewport: Viewport = { themeColor: '#ffffff', viewportFit: 'cover' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
     return (

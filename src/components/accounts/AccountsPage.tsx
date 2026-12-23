@@ -1,4 +1,5 @@
 'use client';
+import { SearchSelect } from '@/components/common/SearchSelect';
 
 import { useTranslation } from '@/components/layout/language';
 import { PageHeading } from '@/components/common/PageHeading';
@@ -49,12 +50,12 @@ export function AccountsPage({ accounts, entries }: { accounts: Account[]; entri
                         </label>
                         <label>
                             {t('વર્ગ')}{' '}
-                            <select className="form-select info-style" name="category">
+                            <SearchSelect className="form-select info-style" name="category">
                                 <option value="સામાન્ય">{t('સામાન્ય')}</option>
                                 <option value="આવક">{t('આવક')}</option>
                                 <option value="ખર્ચ">{t('ખર્ચ')}</option>
                                 <option value="જમા">{t('જમા')}</option>
-                            </select>
+                            </SearchSelect>
                         </label>
                         <label>
                             {t('પ્રારંભિક બેલેન્સ ₹')}{' '}

@@ -2,8 +2,12 @@ import type { NextConfig } from 'next';
 
 const config: NextConfig = {
     reactStrictMode: true,
+    devIndicators: false,
     async redirects() {
-        return [{ source: '/user-tracking', destination: '/users', permanent: false }];
+        return [
+            { source: '/user-tracking', destination: '/users', permanent: false },
+            { source: '/invoice', destination: '/customers', permanent: false },
+        ];
     },
     async rewrites() {
         return {
@@ -13,7 +17,7 @@ const config: NextConfig = {
                     : [],
             afterFiles: [
                 {
-                    source: '/:section(invoice|users|cash-book|ledger|accounts|reports|previous-records|backup|audit-history|settings|login|signin|forgot-password|verify-otp)',
+                    source: '/:section(invoice|customers|users|cash-book|ledger|accounts|reports|previous-records|backup|audit-history|settings|login|signin|signup|forgot-password|verify-otp)',
                     destination: '/',
                 },
             ],

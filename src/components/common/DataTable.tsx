@@ -126,7 +126,11 @@ export function DataTable<T extends { id: string }>({
                         {displayed.map((row) => (
                             <tr key={row.id}>
                                 {columns.map(({ header, amount, render }) => (
-                                    <td key={header} className={amount ? 'amt' : undefined}>
+                                    <td
+                                        key={header}
+                                        data-label={header}
+                                        className={amount ? 'amt' : undefined}
+                                    >
                                         {render(row)}
                                     </td>
                                 ))}

@@ -1,4 +1,5 @@
 'use client';
+import { SearchSelect } from '@/components/common/SearchSelect';
 import { useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import type { ReactNode } from 'react';
@@ -101,11 +102,7 @@ export function UserActivity({
                     <input
                         type="search"
                         className="form-control info-style w-auto mw-100"
-                        placeholder={l(
-                            'Search by name or email',
-                            'નામ કે ઈમેલ શોધો',
-                            'नाम या ईमेल खोजें',
-                        )}
+                        placeholder={l('Search by name or ID', 'નામ કે ID શોધો', 'नाम या आईडी खोजें')}
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                     />
@@ -126,7 +123,7 @@ export function UserActivity({
                         <div className="activity-filters">
                             <label>
                                 {userLabel}
-                                <select
+                                <SearchSelect
                                     className="form-select info-style"
                                     value={userId}
                                     onChange={(e) => select(e.target.value)}
@@ -139,11 +136,11 @@ export function UserActivity({
                                             {u.name} · {u.login}
                                         </option>
                                     ))}
-                                </select>
+                                </SearchSelect>
                             </label>
                             <label>
                                 {l('Period', 'સમયગાળો', 'अवधि')}
-                                <select
+                                <SearchSelect
                                     className="form-select info-style"
                                     value={period}
                                     onChange={(e) => setPeriod(e.target.value as Period)}
@@ -153,13 +150,13 @@ export function UserActivity({
                                             {label}
                                         </option>
                                     ))}
-                                </select>
+                                </SearchSelect>
                             </label>
                             {period !== 'all' && (
                                 <label>
                                     {periods[period]}
                                     {period === 'year' ? (
-                                        <select
+                                        <SearchSelect
                                             className="form-select info-style"
                                             value={date.slice(0, 4)}
                                             onChange={(e) => setDate(e.target.value + '-01-01')}
@@ -167,7 +164,7 @@ export function UserActivity({
                                             {years.map((y) => (
                                                 <option key={y}>{y}</option>
                                             ))}
-                                        </select>
+                                        </SearchSelect>
                                     ) : (
                                         <input
                                             className="form-control info-style"
@@ -197,7 +194,7 @@ export function UserActivity({
                             ),
                             sortValue: (u) => u.name,
                         },
-                        { header: l('Email', 'ઈમેલ', 'ईमेल'), render: (u) => u.login },
+                        { header: l('User ID', 'યુઝર ID', 'यूज़र आईडी'), render: (u) => u.login },
                         {
                             header: l('Password', 'પાસવર્ડ', 'पासवर्ड'),
                             sortable: false,

@@ -1,10 +1,9 @@
 'use client';
 
-import { InvoicePage } from './invoice/InvoicePage';
+import { CustomersPage } from './CustomersPage';
 import { UsersPage } from './auth/UsersPage';
 import { useTranslation } from '@/components/layout/language';
 import { useBookData } from '@/hooks/useBookData';
-import { summarizeEntries } from '@/lib/accounting';
 import { CashBookPage } from '@/components/cash-book/CashBookPage';
 import { LedgerPage } from '@/components/ledger/LedgerPage';
 import { AccountsPage } from '@/components/accounts/AccountsPage';
@@ -18,21 +17,10 @@ import { AuditHistoryPage } from '@/components/audit-history/AuditHistoryPage';
 export function AppContent({ route }: { route: string }) {
     const t = useTranslation();
     const { years, accounts, entries, logs, active, yearEntries } = useBookData();
-    const { receipts, payments, closing } = summarizeEntries(yearEntries, active?.opening);
 
-    if (route === '/invoice') return <InvoicePage />;
+    if (route === '/customers') return <CustomersPage />;
     if (route === '/users') return <UsersPage />;
-    if (route === '/')
-        return (
-            <DashboardPage
-                active={active}
-                accounts={accounts}
-                rows={yearEntries}
-                receipts={receipts}
-                payments={payments}
-                closing={closing}
-            />
-        );
+    if (route === '/') return <DashboardPage />;
     if (route === '/cash-book')
         return (
             <CashBookPage

@@ -1,4 +1,5 @@
 'use client';
+import { SearchSelect } from '@/components/common/SearchSelect';
 
 import { useTranslation } from '@/components/layout/language';
 import { withRunningBalance } from '@/lib/accounting';
@@ -22,7 +23,7 @@ export function LedgerPage({ rows, accounts }: { rows: Entry[]; accounts: Accoun
             <div className="panel pb-0">
                 <label>
                     {t('ખાતું પસંદ કરો')}{' '}
-                    <select
+                    <SearchSelect
                         className="form-select info-style"
                         value={account}
                         onChange={(e) => setAccount(e.target.value)}
@@ -33,7 +34,7 @@ export function LedgerPage({ rows, accounts }: { rows: Entry[]; accounts: Accoun
                                 {a.code} · {a.name}
                             </option>
                         ))}
-                    </select>
+                    </SearchSelect>
                 </label>
                 <p className="balance-summary mt-1">
                     {t('પ્રારંભિક બેલેન્સ:')} {formatMoney(opening)}　{t('· વર્તમાન બેલેન્સ:')}{' '}

@@ -1,4 +1,5 @@
 'use client';
+import { SearchSelect } from '@/components/common/SearchSelect';
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { toast } from 'sonner';
@@ -109,13 +110,13 @@ export function Masters({ type, records }: { type: Master; records: RecordRow[] 
                             <label key={k}>
                                 {t(label)}
                                 {choices ? (
-                                    <select name={k} defaultValue={old || undefined}>
+                                    <SearchSelect name={k} defaultValue={old || undefined}>
                                         {choices.map((c, i) => (
                                             <option key={c} value={k === 'inter' ? String(!!i) : c}>
                                                 {t(c)}
                                             </option>
                                         ))}
-                                    </select>
+                                    </SearchSelect>
                                 ) : (
                                     <input
                                         name={k}

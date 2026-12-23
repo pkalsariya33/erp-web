@@ -1,4 +1,5 @@
 'use client';
+import { SearchSelect } from '@/components/common/SearchSelect';
 import { useEffect, useState, createContext, useContext, type ReactNode } from 'react';
 import { roles, type User } from '@/lib/access';
 import { useTranslation } from '../layout/language';
@@ -119,13 +120,13 @@ export function AccessForm({ login = false }: { login?: boolean }) {
                 {!login && (
                     <label>
                         {t('Role')}
-                        <select name="role" defaultValue={active ? 'Viewer' : 'Admin'}>
+                        <SearchSelect name="role" defaultValue={active ? 'Viewer' : 'Admin'}>
                             {(active ? roles : ['Admin']).map((r) => (
                                 <option key={r} value={r}>
                                     {t(r)}
                                 </option>
                             ))}
-                        </select>
+                        </SearchSelect>
                     </label>
                 )}
                 {!active && (
@@ -140,7 +141,7 @@ export function AccessForm({ login = false }: { login?: boolean }) {
             </form>
             {active && !login && (
                 <div className="panel">
-                    <select
+                    <SearchSelect
                         aria-label={t('Role')}
                         value={role}
                         onChange={(e) => setRole(e.target.value)}
@@ -151,7 +152,7 @@ export function AccessForm({ login = false }: { login?: boolean }) {
                                 {t(r)}
                             </option>
                         ))}
-                    </select>
+                    </SearchSelect>
                     <div className="table-responsive">
                         <table className="table">
                             <thead>

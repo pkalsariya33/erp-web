@@ -1,3 +1,4 @@
+import { SearchSelect } from '@/components/common/SearchSelect';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -199,7 +200,7 @@ function DocumentForm({
                 </label>
                 <label>
                     {t('Party')}
-                    <select
+                    <SearchSelect
                         required
                         value={party}
                         onChange={(e) => {
@@ -214,12 +215,12 @@ function DocumentForm({
                                 {p.name}
                             </option>
                         ))}
-                    </select>
+                    </SearchSelect>
                 </label>
                 {linked && (
                     <label>
                         {t(linked)}
-                        <select
+                        <SearchSelect
                             required
                             value={ref}
                             onChange={(e) => {
@@ -255,21 +256,21 @@ function DocumentForm({
                                         {money(returning ? totals(d).total : outstanding(d, docs))}
                                     </option>
                                 ))}
-                        </select>
+                        </SearchSelect>
                     </label>
                 )}
                 {tax && (
                     <>
                         <label>
                             {t('GST type')}
-                            <select
+                            <SearchSelect
                                 disabled={returning}
                                 value={String(inter)}
                                 onChange={(e) => setInter(e.target.value === 'true')}
                             >
                                 <option value="false">{t('Local')}</option>
                                 <option value="true">{t('Interstate')}</option>
-                            </select>
+                            </SearchSelect>
                         </label>
                         <label>
                             {t('Place of supply')}
@@ -280,7 +281,7 @@ function DocumentForm({
                 {financial && (
                     <label>
                         {t('Payment')}
-                        <select name="bank">
+                        <SearchSelect name="bank">
                             <option value="cash">{t('Cash')}</option>
                             {billKinds.includes(kind) && (!returning || !source?.bank) && (
                                 <option value="">{t('Credit')}</option>
@@ -290,7 +291,7 @@ function DocumentForm({
                                     {b.name} · {b.number.slice(-4)}
                                 </option>
                             ))}
-                        </select>
+                        </SearchSelect>
                     </label>
                 )}
             </div>
@@ -299,7 +300,7 @@ function DocumentForm({
                     {stock ? (
                         <label>
                             {t('Item')}
-                            <select
+                            <SearchSelect
                                 required
                                 disabled={returning}
                                 value={l.product}
@@ -325,7 +326,7 @@ function DocumentForm({
                                         {x.name}
                                     </option>
                                 ))}
-                            </select>
+                            </SearchSelect>
                         </label>
                     ) : (
                         <label>

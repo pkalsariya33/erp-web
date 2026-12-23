@@ -4,7 +4,19 @@ import Dexie, { type Table } from 'dexie';
 import type { Account, Audit, Entry, Year } from '@/types/records';
 import { rowKey, type Store, type SyncRow, type SyncInfo } from './sync/types';
 
+export type Customer = {
+    id: string;
+    name: string;
+    address: string;
+    dateTime: string;
+    product: string;
+    phone: string;
+    email: string;
+    companyName?: string;
+};
+
 class CashDB extends Dexie {
+    customers!: Table<Customer, string>;
     syncRows!: Table<SyncRow, string>;
     syncInfo!: Table<SyncInfo, string>;
     financialYears!: Table<Year>;
@@ -26,6 +38,7 @@ class CashDB extends Dexie {
             auditLogs: 'id,action,recordId,at',
         });
         this.version(2).stores({ syncRows: 'key,state', syncInfo: 'id' });
+        this.version(3).stores({ customers: 'id,dateTime' });
     }
 }
 

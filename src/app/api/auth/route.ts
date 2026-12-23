@@ -30,14 +30,17 @@ const derive = promisify(pbkdf2);
 const key = (password: string, salt: string) => derive(password, salt, 600000, 32, 'sha256');
 const hash = (s: string) => createHash('sha256').update(s).digest('hex');
 const cookie = 'erp_login';
+const registrationCookie = 'erp_registered';
 const login = z.string().trim().min(1).max(254).toLowerCase();
 const password = z.string().min(8).max(128);
 const email = login.regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/);
+const userId = login.regex(/^\S+$/);
 const encoded = z.string().regex(/^[A-Za-z0-9+/]{43}=$/);
 const name = z.string().trim().min(1).max(200);
 const user = z.object({ id: z.uuid(), login });
 const schema = z.discriminatedUnion('action', [
     z.object({ action: z.literal('status') }),
+    z.object({ action: z.literal('registration') }),
     z.object({ action: z.literal('identity') }),
     z.object({ action: z.literal('logout') }),
     z.object({ action: z.literal('tracking') }),
@@ -52,13 +55,13 @@ const schema = z.discriminatedUnion('action', [
     }),
     z.object({
         action: z.literal('signin'),
-        role: z.enum(['admin', 'user']),
         login,
         password: z.string().max(128),
     }),
-    z.object({ action: z.literal('add'), email, name, password }),
+    z.object({ action: z.literal('signup'), login: userId, password }),
+    z.object({ action: z.literal('add'), email: userId, name, password }),
     z.object({ action: z.literal('password'), user, password }),
-    z.object({ action: z.literal('email'), user, email }),
+    z.object({ action: z.literal('email'), user, email: userId }),
 ]);
 const attempts = new Map<string, number>();
 let until = 0;
@@ -80,11 +83,22 @@ export async function POST(req: NextRequest) {
     const configured = async () =>
         !!(await pool.query("SELECT 1 FROM erp_accounts WHERE role='admin'")).rowCount;
     if (b.action === 'status') return reply(await configured());
+    const registered = req.cookies.get(registrationCookie)?.value;
+    if (b.action === 'registration') return reply(registered || null);
     const digest = hash(req.cookies.get(cookie)?.value ?? '');
     const secure =
         req.nextUrl.protocol === 'https:' ||
         req.headers.get('x-forwarded-proto') === 'https' ||
         req.headers.get('origin')?.startsWith('https://') === true;
+    function rememberUser(response: NextResponse, login: string) {
+        response.cookies.set(registrationCookie, login, {
+            httpOnly: true,
+            secure,
+            sameSite: 'lax',
+            path: '/',
+            maxAge: 34560000,
+        });
+    }
     if (b.action === 'logout') {
         await pool.query(
             "UPDATE erp_sessions SET ended=now(),reason='logout' WHERE digest=$1 AND ended>now()",
@@ -94,20 +108,41 @@ export async function POST(req: NextRequest) {
         r.cookies.delete(cookie);
         return r;
     }
-    if (b.action === 'signin') {
+    if (b.action === 'signin' || b.action === 'signup') {
         if (Date.now() > until) {
             attempts.clear();
             until = Date.now() + 60000;
         }
-        const count = attempts.get(b.login) ?? 0;
+        const bucket = b.action === 'signup' ? 'signup' : 'signin:' + b.login;
+        const count = attempts.get(bucket) ?? 0;
         if (count >= 10 || attempts.size >= 1000) return fail(429);
-        attempts.set(b.login, count + 1);
-        const a = (
-            await pool.query('SELECT * FROM erp_accounts WHERE login=$1 AND role=$2', [
-                b.login,
-                b.role,
-            ])
-        ).rows[0];
+        attempts.set(bucket, count + 1);
+        if (b.action === 'signup') {
+            if (
+                registered ||
+                (req.cookies.has(cookie) &&
+                    (
+                        await pool.query(
+                            'SELECT 1 FROM erp_sessions WHERE digest=$1 AND ended>now()',
+                            [digest],
+                        )
+                    ).rowCount)
+            )
+                return fail(409);
+            if (!(await configured())) return fail(403);
+            const salt = random();
+            const verifier = (await key(b.password, salt)).toString('base64');
+            const created = await pool.query(
+                `INSERT INTO erp_accounts(id,login,name,role,salt,verifier)
+                 VALUES($1,$2,$2,'user',$3,$4) ON CONFLICT (login) DO NOTHING`,
+                [randomUUID(), b.login, salt, verifier],
+            );
+            const response = reply(created.rowCount === 1);
+            if (created.rowCount) rememberUser(response, b.login);
+            return response;
+        }
+        const a = (await pool.query('SELECT * FROM erp_accounts WHERE login=$1', [b.login]))
+            .rows[0];
         const check = await key(b.password, a?.salt ?? random());
         if (!a || !timingSafeEqual(check, Buffer.from(a.verifier, 'base64'))) return reply(false);
         const token = random();
@@ -116,8 +151,9 @@ export async function POST(req: NextRequest) {
             [randomUUID(), hash(token), a.id, a.login, a.verifier],
         );
         if (!inserted.rowCount) return reply(false);
-        attempts.delete(b.login);
+        attempts.delete(bucket);
         const r = reply(true);
+        if (a.role === 'user') rememberUser(r, a.login);
         r.cookies.set(cookie, token, {
             httpOnly: true,
             secure,
@@ -181,7 +217,7 @@ export async function POST(req: NextRequest) {
             const changed =
                 b.action === 'email'
                     ? await db.query(
-                          "UPDATE erp_accounts SET login=$3 WHERE id=$1 AND login=$2 AND role='user' AND login<>$3",
+                          "UPDATE erp_accounts SET login=$3,name=CASE WHEN name=login THEN $3 ELSE name END WHERE id=$1 AND login=$2 AND role='user' AND login<>$3",
                           [...args, b.email],
                       )
                     : await db.query(
