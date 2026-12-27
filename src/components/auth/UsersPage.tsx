@@ -359,7 +359,11 @@ export function UsersPage() {
                 {!error && !matches?.length && (
                     <div className="customer-empty">
                         <UsersRound size={28} />
-                        {users ? t(search ? 'કોઈ મેળ મળ્યો નથી' : 'હજુ કોઈ નોંધ નથી') : '…'}
+                        {users
+                            ? search
+                                ? t('કોઈ મેળ મળ્યો નથી')
+                                : l('No users yet', 'હજુ કોઈ યુઝર નથી', 'अभी कोई यूज़र नहीं है')
+                            : '…'}
                     </div>
                 )}
             </section>

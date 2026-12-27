@@ -140,7 +140,7 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
     };
     return (
         <main className="auth-wrap local-login d-grid min-vh-100">
-            <div className="login-language">{picker}</div>
+            {signup && <div className="login-language">{picker}</div>}
             <section className="auth-card">
                 <div className="login-brand">
                     <Brand withTagline />

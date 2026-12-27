@@ -1,7 +1,7 @@
 'use client';
 import { SearchSelect } from '@/components/common/SearchSelect';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Brand, brandName, tagline } from './Brand';
 import { menuItems } from './menu';
 import { LanguageContext, translator, type Language } from './language';
@@ -13,11 +13,22 @@ import { useBookSync } from '@/lib/sync/useBookSync';
 
 import { LoginPage } from '../auth/LoginPage';
 import { currentIdentity, signOut, type Identity } from '@/lib/localAuth';
-import { LogOut } from 'lucide-react';
+import { LogOut, LayoutGrid, X } from 'lucide-react';
 const userRoutes = ['/', '/customers', '/cash-book', '/backup'];
 const sidebarRoutes = ['/', '/customers', '/settings', '/backup', '/users'];
 const authPaths = ['/login', '/signin', '/signup', '/forgot-password', '/verify-otp'];
 export function AppShell() {
+    const sheet = useRef<HTMLDialogElement>(null);
+    useEffect(() => {
+        const desktop = matchMedia('(min-width: 992px)');
+        const close = () => sheet.current?.close();
+        desktop.addEventListener('change', close);
+        window.addEventListener('popstate', close);
+        return () => {
+            desktop.removeEventListener('change', close);
+            window.removeEventListener('popstate', close);
+        };
+    }, []);
     const [language, setLanguage] = useState<Language>('en');
     const t = translator(language);
     useEffect(() => {
@@ -158,6 +169,13 @@ export function AppShell() {
     );
     const activeRoute =
         (!admin && !userRoutes.includes(route)) || authPaths.includes(route) ? '/' : route;
+    const tabs = admin ? ['/', '/customers', '/cash-book', '/users'] : userRoutes;
+    const more = language === 'gu' ? 'વધુ' : language === 'hi' ? 'और' : 'More';
+    const go = (path: string) => {
+        sheet.current?.close();
+        navigateClientSide(path);
+        window.scrollTo({ top: 0, behavior: 'instant' });
+    };
     const logout = language === 'gu' ? 'સાઇન આઉટ' : language === 'hi' ? 'साइन आउट' : 'Sign out';
     return (
         <LanguageContext.Provider value={language}>
@@ -166,7 +184,7 @@ export function AppShell() {
                     <div className="brand">
                         <Brand />
                     </div>
-                    <nav className="nav flex-column flex-nowrap w-100">
+                    <nav className="nav flex-column flex-nowrap w-100 d-none d-lg-flex">
                         {visibleMenu.map(({ icon: Icon, label, path }) => (
                             <a
                                 key={path}
@@ -175,23 +193,97 @@ export function AppShell() {
                                 className={activeRoute === path ? 'active' : ''}
                                 onClick={(e) => {
                                     e.preventDefault();
-                                    navigateClientSide(path);
-                                    window.scrollTo({ top: 0, behavior: 'instant' });
+                                    go(path);
                                 }}
                             >
                                 <Icon size={18} strokeWidth={1.8} />
-                                <span className="d-none d-lg-inline">{t(label)}</span>
-                                <span className="d-lg-none">
-                                    {path === '/customers'
-                                        ? t('ગ્રાહકો')
-                                        : path === '/'
-                                          ? t('હોમ')
-                                          : t(label)}
-                                </span>
+                                <span>{t(label)}</span>
                             </a>
                         ))}
                     </nav>
+                    <nav className="app-tabs d-lg-none">
+                        {menuItems
+                            .filter((item) => tabs.includes(item.path))
+                            .map(({ path, icon: Icon, label }) => (
+                                <a
+                                    key={path}
+                                    href={path}
+                                    aria-current={activeRoute === path ? 'page' : undefined}
+                                    onClick={(event) => {
+                                        event.preventDefault();
+                                        go(path);
+                                    }}
+                                >
+                                    <Icon size={21} />
+                                    {t(
+                                        path === '/'
+                                            ? 'હોમ'
+                                            : path === '/customers'
+                                              ? 'ગ્રાહકો'
+                                              : label,
+                                    )}
+                                </a>
+                            ))}
+                        {admin && (
+                            <button
+                                type="button"
+                                aria-haspopup="dialog"
+                                data-active={!tabs.includes(activeRoute)}
+                                onClick={() => sheet.current?.showModal()}
+                            >
+                                <LayoutGrid size={21} />
+                                {more}
+                            </button>
+                        )}
+                    </nav>
                 </aside>
+                {admin && (
+                    <dialog
+                        ref={sheet}
+                        className="app-menu"
+                        aria-label={more}
+                        onClick={(e) => {
+                            if (e.target === e.currentTarget) sheet.current?.close();
+                        }}
+                    >
+                        <section>
+                            <header>
+                                <strong>{more}</strong>
+                                <button
+                                    type="button"
+                                    aria-label={
+                                        language === 'gu'
+                                            ? 'બંધ કરો'
+                                            : language === 'hi'
+                                              ? 'बंद करें'
+                                              : 'Close'
+                                    }
+                                    onClick={() => sheet.current?.close()}
+                                >
+                                    <X size={20} />
+                                </button>
+                            </header>
+                            <nav>
+                                {menuItems
+                                    .filter((item) => !tabs.includes(item.path))
+                                    .map(({ path, icon: Icon, label }) => (
+                                        <a
+                                            key={path}
+                                            href={path}
+                                            aria-current={activeRoute === path ? 'page' : undefined}
+                                            onClick={(event) => {
+                                                event.preventDefault();
+                                                go(path);
+                                            }}
+                                        >
+                                            <Icon size={20} />
+                                            {t(label)}
+                                        </a>
+                                    ))}
+                            </nav>
+                        </section>
+                    </dialog>
+                )}
                 <main className="main flex-fill">
                     <header className="top account-top">
                         <div className="mobile-logo d-lg-none">
@@ -201,7 +293,6 @@ export function AppShell() {
                             <b className="d-none d-lg-block">{tagline[language]}</b>
                         </div>
                         <span className="login-name">{identity.name}</span>
-                        {languagePicker}
                         <button
                             type="button"
                             aria-label={logout}
