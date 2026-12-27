@@ -1,6 +1,7 @@
 import type { NextConfig } from 'next';
 
 const config: NextConfig = {
+    distDir: process.env.ERP_LOCAL_DEMO === '1' ? '.next-demo' : '.next',
     reactStrictMode: true,
     devIndicators: false,
     serverExternalPackages: ['@netlify/database'],

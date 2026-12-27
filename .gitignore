@@ -6,3 +6,4 @@ node_modules/
 *.tsbuildinfo
 *.log
 public/sw.js
+/.next-demo/

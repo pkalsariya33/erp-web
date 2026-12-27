@@ -220,13 +220,14 @@ export function CustomersPage() {
                                         <div className="d-flex gap-2">
                                             <button
                                                 disabled={busy || !invoices}
-                                                className="btn d-inline-flex align-items-center gap-1"
+                                                className="btn secondary flex-grow-0"
+                                                title={t('ઇન્વૉઇસ')}
+                                                aria-label={t('ઇન્વૉઇસ')}
                                                 onClick={() => {
                                                     openInvoice(row);
                                                 }}
                                             >
                                                 <FileText size={15} />
-                                                {t('ઇન્વૉઇસ')}
                                             </button>
                                             <button
                                                 disabled={busy}

@@ -1,23 +1,22 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff, UserPlus, MailPen, KeyRound, X } from 'lucide-react';
+import { Search, UsersRound, Eye, EyeOff, MailPen, KeyRound, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { trackingData, saveUser, type Identity } from '@/lib/localAuth';
+import { listUsers, saveUser, type DirectoryRow, type ListedUser } from '@/lib/localAuth';
 import { useLanguage, useTranslation } from '../layout/language';
-import { UserActivity } from './UserActivity';
-import { PageHeading } from '../common/PageHeading';
-
-type Editor = { action: 'add' } | { action: 'email' | 'password'; user: Identity };
+type Editor = { action: 'email' | 'password'; user: ListedUser };
 export function UsersPage() {
     const lang = useLanguage(),
         t = useTranslation();
     const l = (en: string, gu: string, hi: string) =>
         lang === 'gu' ? gu : lang === 'hi' ? hi : en;
-    const [data, setData] = useState<Awaited<ReturnType<typeof trackingData>>>({
-        users: [],
-        sessions: [],
-    });
-    const [userId, select] = useState('');
+    const [users, setUsers] = useState<DirectoryRow[]>();
+    const [query, setQuery] = useState('');
+    const search = query.trim().toLowerCase();
+    const matches = users?.filter((row) =>
+        [row.name, row.login, row.phone].some((value) => value?.toLowerCase().includes(search)),
+    );
+    const mobileLabel = l('Mobile number', 'મોબાઇલ નંબર', 'मोबाइल नंबर');
     const [editor, setEditor] = useState<Editor>();
     const dialog = useRef<HTMLDialogElement>(null);
     useEffect(() => {
@@ -27,27 +26,9 @@ export function UsersPage() {
         el.querySelector('input')?.focus();
         return () => el.close();
     }, [editor]);
-    const [search, setSearch] = useState('');
     const [error, fail] = useState('');
     const [busy, setBusy] = useState(false);
     const [show, reveal] = useState(false);
-    const [recent, setRecent] = useState<{ id: string; password: string }>();
-    const [visible, setVisible] = useState(false);
-    useEffect(() => {
-        if (!recent) return;
-        const clear = () => {
-            setRecent(undefined);
-            setVisible(false);
-        };
-        const timer = window.setTimeout(clear, 60000);
-        window.addEventListener('pagehide', clear);
-        window.addEventListener('storage', clear);
-        return () => {
-            window.clearTimeout(timer);
-            window.removeEventListener('pagehide', clear);
-            window.removeEventListener('storage', clear);
-        };
-    }, [recent]);
     const storageError = l(
         'Check your admin session and server connection.',
         'એડમિન લૉગિન અને સર્વર કનેક્શન તપાસો.',
@@ -55,30 +36,32 @@ export function UsersPage() {
     );
     useEffect(() => {
         function load() {
-            trackingData()
-                .then(setData)
+            listUsers()
+                .then(setUsers)
                 .catch(() => fail(storageError));
         }
         load();
+        const timer = window.setInterval(() => {
+            if (!document.hidden && !dialog.current) load();
+        }, 15000);
         addEventListener('storage', load);
         addEventListener('focus', load);
         return () => {
+            clearInterval(timer);
             removeEventListener('storage', load);
             removeEventListener('focus', load);
         };
     }, [storageError]);
     const labels = {
-        add: l('Add user', 'યુઝર ઉમેરો', 'यूज़र जोड़ें'),
-        email: l('Change user ID', 'યુઝર ID બદલો', 'यूज़र आईडी बदलें'),
+        email: l('Edit email', 'ઈમેલ બદલો', 'ईमेल बदलें'),
         password: l('Reset password', 'પાસવર્ડ બદલો', 'पासवर्ड बदलें'),
     };
     function edit(next?: Editor) {
-        setVisible(false);
         setEditor(next);
         fail('');
         reveal(false);
     }
-    const emailLabel = l('User ID', 'યુઝર ID', 'यूज़र आईडी');
+    const emailLabel = l('Email', 'ઈમેલ', 'ईमेल');
     const nameLabel = l('Full name', 'પૂરું નામ', 'पूरा नाम');
     async function submit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -94,39 +77,25 @@ export function UsersPage() {
         fail('');
         try {
             const result = await saveUser(
-                editor.action === 'add'
-                    ? { action: 'add', name: String(values.get('name')), email, password }
-                    : editor.action === 'email'
-                      ? { action: 'email', user: editor.user, email }
-                      : { action: 'password', user: editor.user, password },
+                editor.action === 'email'
+                    ? { action: 'email', user: editor.user, email }
+                    : { action: 'password', user: editor.user, password },
             );
             if (result !== 'saved') {
                 const messages: Record<string, string> = {
                     duplicate: l(
-                        'This ID is already in use.',
-                        'આ ID પહેલેથી વપરાય છે.',
-                        'यह आईडी पहले से उपयोग में है।',
+                        'Email already in use.',
+                        'ઈમેલ પહેલેથી વપરાય છે.',
+                        'ईमेल पहले से उपयोग में है।',
                     ),
-                    same: l('Enter a different user ID.', 'બીજું ID લખો.', 'दूसरा आईडी दर्ज करें।'),
-                    email: l('Enter a valid user ID.', 'યોગ્ય ID લખો.', 'सही आईडी दर्ज करें।'),
+                    same: l('Enter a different email.', 'બીજું ઈમેલ લખો.', 'दूसरा ईमेल दर्ज करें।'),
                     stale: l('Select the user again.', 'ફરી યુઝર પસંદ કરો.', 'यूज़र फिर चुनें।'),
-                    name: l('Enter a name.', 'નામ લખો.', 'नाम दर्ज करें।'),
                 };
                 fail(messages[result] ?? storageError);
                 return;
             }
-            const updated = await trackingData();
-            setData(updated);
-            if (editor.action === 'add') select('');
-            if (editor.action !== 'email') {
-                const id =
-                    editor.action === 'add'
-                        ? updated.users.find((row) => row.login === email.trim().toLowerCase())?.id
-                        : editor.user.id;
-                setRecent(id ? { id, password } : undefined);
-            }
             edit();
-            setSearch('');
+            setUsers(await listUsers());
             toast.success(l('User saved', 'યુઝર સાચવ્યો', 'यूज़र सहेजा गया'));
         } catch {
             fail(storageError);
@@ -136,20 +105,6 @@ export function UsersPage() {
     }
     return (
         <>
-            <PageHeading title={t('યુઝર્સ')}>
-                <button className="btn" disabled={busy} onClick={() => edit({ action: 'add' })}>
-                    <UserPlus size={16} /> {labels.add}
-                </button>
-            </PageHeading>
-            {recent && (
-                <p className="sub d-print-none">
-                    {l(
-                        'Use the eye icon to view the new password for up to one minute.',
-                        'નવો પાસવર્ડ એક મિનિટ સુધી આંખના આઇકનથી જોઈ શકશો.',
-                        'नया पासवर्ड एक मिनट तक आँख के आइकन से देख सकते हैं।',
-                    )}
-                </p>
-            )}
             {editor && (
                 <dialog
                     ref={dialog}
@@ -174,42 +129,31 @@ export function UsersPage() {
                             </button>
                         </header>
                         <div className="dialog-body">
-                            {editor.action !== 'add' && (
-                                <p className="text-break">
-                                    {editor.user.name} · {editor.user.login}
-                                    <br />
-                                    {l(
-                                        'Saving signs this user out.',
-                                        'સાચવવાથી આ યુઝર લૉગઆઉટ થશે.',
-                                        'सहेजने पर यह यूज़र लॉगआउट होगा।',
-                                    )}
-                                </p>
-                            )}
-                            <fieldset disabled={busy} className="d-grid gap-3">
-                                {editor.action === 'add' && (
-                                    <label>
-                                        {nameLabel}
-                                        <input
-                                            className="form-control info-style"
-                                            name="name"
-                                            required
-                                            maxLength={80}
-                                        />
-                                    </label>
+                            <p className="text-break">
+                                {editor.user.name} · {editor.user.login}
+                                <br />
+                                {l(
+                                    'Saving signs this user out.',
+                                    'સાચવવાથી આ યુઝર લૉગઆઉટ થશે.',
+                                    'सहेजने पर यह यूज़र लॉगआउट होगा।',
                                 )}
+                            </p>
+                            <fieldset disabled={busy} className="d-grid gap-3">
                                 {editor.action !== 'password' && (
                                     <label>
                                         {emailLabel}
                                         <input
                                             className="form-control info-style"
                                             name="email"
-                                            type="text"
-                                            pattern="\S+"
+                                            type="email"
+                                            pattern="[^\s@]+@[^\s@]+\.[^\s@]+"
                                             autoComplete="off"
                                             required
                                             maxLength={254}
                                             defaultValue={
-                                                editor.action === 'email' ? editor.user.login : ''
+                                                editor.user.login.includes('@')
+                                                    ? editor.user.login
+                                                    : ''
                                             }
                                         />
                                     </label>
@@ -300,63 +244,125 @@ export function UsersPage() {
                     {error}
                 </p>
             )}
-            <UserActivity
-                data={data}
-                userId={userId}
-                select={select}
-                search={search}
-                setSearch={setSearch}
-                passwordCell={(user) =>
-                    recent?.id === user.id ? (
-                        <div className="d-flex justify-content-center align-items-center gap-2 d-print-none">
-                            {visible ? (
-                                <code className="user-password">{recent.password}</code>
-                            ) : (
-                                <span className="user-mask">••••••••</span>
-                            )}
-                            <button
-                                type="button"
-                                className="btn secondary user-icon flex-shrink-0"
-                                aria-label={
-                                    visible
-                                        ? l('Hide password', 'પાસવર્ડ છુપાવો', 'पासवर्ड छिपाएँ')
-                                        : l('Show password', 'પાસવર્ડ બતાવો', 'पासवर्ड दिखाएँ')
-                                }
-                                onClick={() => setVisible(!visible)}
-                            >
-                                {visible ? <EyeOff size={17} /> : <Eye size={17} />}
-                            </button>
-                        </div>
-                    ) : (
-                        <span
-                            className="user-mask"
-                            aria-label={l('Password hidden', 'પાસવર્ડ છુપાવેલો છે', 'पासवर्ड छिपा है')}
-                        >
-                            ••••••••
-                        </span>
-                    )
-                }
-                actionsCell={(user) => (
-                    <div className="d-flex gap-2 justify-content-center">
-                        {(['email', 'password'] as const).map((action) => (
-                            <button
-                                key={action}
-                                className="btn secondary user-icon"
-                                title={labels[action]}
-                                aria-label={labels[action]}
-                                disabled={busy}
-                                onClick={() => edit({ action, user })}
-                            >
-                                {action === 'email' ? (
-                                    <MailPen size={17} />
-                                ) : (
-                                    <KeyRound size={17} />
-                                )}
-                            </button>
-                        ))}
+
+            <section className="customer-card d-print-none">
+                <div className="customer-bar">
+                    <h2>
+                        {t('યુઝર્સ')} <small>{matches?.length ?? 0}</small>
+                    </h2>
+                    <label>
+                        <Search size={17} />
+                        <input
+                            type="search"
+                            placeholder={t('નોંધો શોધો')}
+                            aria-label={t('નોંધો શોધો')}
+                            value={query}
+                            onChange={(e) => setQuery(e.target.value)}
+                        />
+                    </label>
+                </div>
+                <div className="table-responsive customer-list">
+                    <table className="table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>{nameLabel}</th>
+                                <th>{mobileLabel}</th>
+                                <th>{emailLabel}</th>
+                                <th>OTP</th>
+                                <th>{t('એક્શન')}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {matches?.map((user) => (
+                                <tr key={user.id ?? 'sms-' + user.phone}>
+                                    <td className="text-break" data-label={nameLabel}>
+                                        {user.name === user.login && user.login?.includes('@')
+                                            ? '—'
+                                            : user.name || '—'}
+                                    </td>
+                                    <td data-label={mobileLabel}>
+                                        {user.phone ||
+                                            (user.login && /^(?:\+91)?[0-9]{10}$/.test(user.login)
+                                                ? user.login
+                                                : '—')}
+                                    </td>
+                                    <td className="text-break" data-label={emailLabel}>
+                                        {user.login?.includes('@') ? user.login : '—'}
+                                    </td>
+                                    <td data-label="OTP">
+                                        {user.requestedAt ? (
+                                            <div>
+                                                <span
+                                                    className={
+                                                        user.verifiedAt
+                                                            ? 'text-success'
+                                                            : 'text-secondary'
+                                                    }
+                                                >
+                                                    {user.verifiedAt
+                                                        ? l('Verified', 'ચકાસ્યું', 'सत्यापित')
+                                                        : l('Requested', 'વિનંતી થઈ', 'अनुरोध किया')}
+                                                </span>
+                                                <time
+                                                    className="d-block text-nowrap text-secondary"
+                                                    dateTime={user.verifiedAt ?? user.requestedAt}
+                                                >
+                                                    {new Date(
+                                                        user.verifiedAt ?? user.requestedAt,
+                                                    ).toLocaleString('en-IN', {
+                                                        dateStyle: 'short',
+                                                        timeStyle: 'short',
+                                                    })}
+                                                </time>
+                                            </div>
+                                        ) : (
+                                            '—'
+                                        )}
+                                    </td>
+                                    <td>
+                                        {user.id !== null ? (
+                                            <div className="d-flex gap-2">
+                                                <button
+                                                    className="btn secondary flex-grow-0"
+                                                    title={labels.email}
+                                                    aria-label={labels.email}
+                                                    disabled={busy}
+                                                    onClick={() => edit({ action: 'email', user })}
+                                                >
+                                                    <MailPen size={15} />
+                                                </button>
+                                                <button
+                                                    className="btn secondary"
+                                                    title={labels.password}
+                                                    aria-label={labels.password}
+                                                    disabled={busy}
+                                                    onClick={() =>
+                                                        edit({ action: 'password', user })
+                                                    }
+                                                >
+                                                    <KeyRound size={15} />
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            l(
+                                                'No account yet',
+                                                'ખાતું હજી બન્યું નથી',
+                                                'अभी खाता नहीं बना',
+                                            )
+                                        )}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+                {!error && !matches?.length && (
+                    <div className="customer-empty">
+                        <UsersRound size={28} />
+                        {users ? t(search ? 'કોઈ મેળ મળ્યો નથી' : 'હજુ કોઈ નોંધ નથી') : '…'}
                     </div>
                 )}
-            />
+            </section>
         </>
     );
 }

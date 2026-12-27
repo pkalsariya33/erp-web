@@ -1,24 +1,19 @@
 'use client';
 import { useEffect, useState, type ReactNode } from 'react';
-import { UserPlus, LogIn, Eye, EyeOff, ArrowRight } from 'lucide-react';
+import { SmsForm } from './SmsForm';
+import { Eye, EyeOff, ArrowRight } from 'lucide-react';
 import { hasAdmin, registeredLogin, setupAdmin, signIn, signUp } from '@/lib/localAuth';
 import { useLanguage } from '../layout/language';
 import { Brand } from '../layout/Brand';
 import { navigateClientSide } from '@/lib/utils/navigation';
 
-export function LoginPage({ picker, signup: requested }: { picker: ReactNode; signup: boolean }) {
+export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boolean }) {
     const [registered, remember] = useState<string | null>();
-    const signup = requested && registered === null;
-    useEffect(() => {
-        if (requested && registered) {
-            history.replaceState({}, '', '/signin');
-            window.dispatchEvent(new PopStateEvent('popstate'));
-        }
-    }, [requested, registered]);
     const language = useLanguage();
     const l = (en: string, gu: string, hi: string) =>
         language === 'gu' ? gu : language === 'hi' ? hi : en;
     const [setup, setSetup] = useState(false);
+    const [otp, setOtp] = useState(false);
     const [show, reveal] = useState(false);
     const [error, fail] = useState('');
     const [notice, setNotice] = useState(false);
@@ -36,14 +31,18 @@ export function LoginPage({ picker, signup: requested }: { picker: ReactNode; si
         'સર્વર કનેક્શન તપાસીને ફરી પ્રયાસ કરો.',
         'सर्वर कनेक्शन जाँचकर फिर कोशिश करें।',
     );
-    const [configured, setConfigured] = useState(true);
+
     useEffect(() => {
         let active = true;
         function refresh() {
             Promise.all([hasAdmin(), registeredLogin()])
                 .then(([configured, login]) => {
                     if (!active) return;
-                    setConfigured(configured);
+                    setSetup(
+                        !configured &&
+                            location.pathname === '/login' &&
+                            new URLSearchParams(location.search).get('setup') === 'admin',
+                    );
                     remember(login);
                 })
                 .catch(() => {
@@ -65,7 +64,7 @@ export function LoginPage({ picker, signup: requested }: { picker: ReactNode; si
             password = String(data.get('password'));
         fail('');
         setNotice(false);
-        if (creating && password !== data.get('confirm')) {
+        if (setup && password !== data.get('confirm')) {
             fail(l('Passwords do not match.', 'પાસવર્ડ સરખા નથી.', 'पासवर्ड मेल नहीं खाते।'));
             return;
         }
@@ -73,7 +72,7 @@ export function LoginPage({ picker, signup: requested }: { picker: ReactNode; si
         try {
             if (creating) {
                 const ok = signup
-                    ? await signUp(login, password)
+                    ? await signUp(login, String(data.get('phone')), password)
                     : await setupAdmin(
                           login,
                           password,
@@ -82,19 +81,18 @@ export function LoginPage({ picker, signup: requested }: { picker: ReactNode; si
                       );
                 if (!ok) {
                     if (await hasAdmin()) {
-                        setConfigured(true);
                         setSetup(false);
                     }
                     fail(
                         l(
-                            'That ID is already registered.',
-                            'આ ID પહેલેથી નોંધાયેલ છે.',
-                            'यह आईडी पहले से दर्ज है।',
+                            'Email or mobile number already registered.',
+                            'ઈમેલ અથવા મોબાઇલ નંબર પહેલેથી નોંધાયેલ છે.',
+                            'ईमेल या मोबाइल नंबर पहले से दर्ज है।',
                         ),
                     );
                     return;
                 }
-                setConfigured(true);
+
                 if (signup) remember(login);
                 setNotice(true);
                 setSetup(false);
@@ -118,17 +116,23 @@ export function LoginPage({ picker, signup: requested }: { picker: ReactNode; si
                 return;
             }
             fail(
-                e instanceof Error && e.message === '403'
-                    ? signup
-                        ? l('Admin setup is pending.', 'એડમિન સેટઅપ બાકી છે.', 'एडमिन सेटअप बाकी है।')
-                        : l('Check the setup key.', 'સેટઅપ કી તપાસો.', 'सेटअप कुंजी जाँचें।')
-                    : e instanceof Error && e.message === '429'
-                      ? l(
-                            'Try again in a minute.',
-                            'એક મિનિટ પછી પ્રયાસ કરો.',
-                            'एक मिनट बाद प्रयास करें।',
-                        )
-                      : storageError,
+                e instanceof Error && e.message === '400'
+                    ? l(
+                          'Check your email and mobile number.',
+                          'ઈમેલ અને મોબાઇલ નંબર તપાસો.',
+                          'ईमेल और मोबाइल नंबर जाँचें।',
+                      )
+                    : e instanceof Error && e.message === '403'
+                      ? signup
+                          ? l('Admin setup is pending.', 'એડમિન સેટઅપ બાકી છે.', 'एडमिन सेटअप बाकी है।')
+                          : l('Check the setup key.', 'સેટઅપ કી તપાસો.', 'सेटअप कुंजी जाँचें।')
+                      : e instanceof Error && e.message === '429'
+                        ? l(
+                              'Try again in a minute.',
+                              'એક મિનિટ પછી પ્રયાસ કરો.',
+                              'एक मिनट बाद प्रयास करें।',
+                          )
+                        : storageError,
             );
         } finally {
             setBusy(false);
@@ -142,145 +146,176 @@ export function LoginPage({ picker, signup: requested }: { picker: ReactNode; si
                     <Brand withTagline />
                 </div>
                 <h1>{title}</h1>
-                {registered === null && (
-                    <div className="login-roles">
-                        {[false, true].map((register) => (
-                            <button
-                                key={String(register)}
-                                type="button"
-                                disabled={busy}
-                                aria-pressed={!setup && signup === register}
-                                onClick={() => {
-                                    setSetup(false);
-                                    fail('');
-                                    setNotice(false);
-                                    reveal(false);
-                                    navigateClientSide(register ? '/signup' : '/signin');
-                                }}
-                            >
-                                {register ? <UserPlus size={17} /> : <LogIn size={17} />}
-                                {register ? signUpTitle : signInTitle}
-                            </button>
-                        ))}
-                    </div>
-                )}
-                {!configured && !signup && !setup && (
-                    <button
-                        type="button"
-                        className="btn btn-link"
-                        disabled={busy}
-                        onClick={() => {
-                            setSetup(true);
-                            fail('');
-                        }}
-                    >
-                        {l('Set up admin', 'એડમિન બનાવો', 'एडमिन बनाएँ')}
-                    </button>
-                )}
-                <form key={setup ? 'setup' : signup ? 'signup' : 'signin'} onSubmit={submit}>
-                    <label>
-                        {setup
-                            ? l('Admin ID', 'એડમિન ID', 'एडमिन आईडी')
-                            : l('Email or user ID', 'ઈમેલ અથવા યુઝર ID', 'ईमेल या यूज़र आईडी')}
-                        <input
-                            name="login"
-                            defaultValue={creating ? '' : (registered ?? '')}
-                            className="form-control info-style"
-                            autoComplete="username"
-                            required
-                            pattern="\S+"
-                            maxLength={setup ? 80 : 254}
-                        />
-                    </label>
-                    <label htmlFor="login-password">{l('Password', 'પાસવર્ડ', 'पासवर्ड')}</label>
-                    <div className="password-field">
-                        <input
-                            id="login-password"
-                            name="password"
-                            className="form-control info-style"
-                            type={show ? 'text' : 'password'}
-                            autoComplete={creating ? 'new-password' : 'current-password'}
-                            required
-                            minLength={8}
-                            maxLength={128}
-                            placeholder={
-                                creating
-                                    ? l(
-                                          'At least 8 characters',
-                                          'ઓછામાં ઓછા 8 અક્ષર',
-                                          'कम से कम 8 अक्षर',
-                                      )
-                                    : undefined
-                            }
-                        />
+                {!setup && (
+                    <div className="login-roles my-3">
                         <button
                             type="button"
-                            aria-label={l('Show password', 'પાસવર્ડ બતાવો', 'पासवर्ड दिखाएँ')}
-                            aria-pressed={show}
-                            onClick={() => reveal(!show)}
+                            disabled={busy}
+                            aria-pressed={!otp}
+                            onClick={() => setOtp(false)}
                         >
-                            {show ? <EyeOff size={18} /> : <Eye size={18} />}
+                            {l('Password', 'પાસવર્ડ', 'पासवर्ड')}
+                        </button>
+                        <button
+                            type="button"
+                            disabled={busy}
+                            aria-pressed={otp}
+                            onClick={() => setOtp(true)}
+                        >
+                            {l('Mobile OTP', 'મોબાઇલ OTP', 'मोबाइल OTP')}
                         </button>
                     </div>
-                    {creating && (
+                )}
+                {otp && !setup ? (
+                    <SmsForm
+                        key={String(signup)}
+                        signup={signup}
+                        busy={busy}
+                        setBusy={setBusy}
+                        l={l}
+                    />
+                ) : (
+                    <form key={setup ? 'setup' : signup ? 'signup' : 'signin'} onSubmit={submit}>
                         <label>
-                            {l('Confirm password', 'પાસવર્ડ ફરી લખો', 'पासवर्ड फिर लिखें')}
+                            {setup
+                                ? l('Admin email or ID', 'એડમિન ઈમેલ અથવા ID', 'एडमिन ईमेल या आईडी')
+                                : signup
+                                  ? l('Email', 'ઈમેલ', 'ईमेल')
+                                  : l(
+                                        'Email, ID or mobile number',
+                                        'ઈમેલ, ID અથવા મોબાઇલ નંબર',
+                                        'ईमेल, आईडी या मोबाइल नंबर',
+                                    )}
                             <input
+                                name="login"
+                                type={signup ? 'email' : 'text'}
+                                autoCapitalize="none"
+                                spellCheck={false}
+                                defaultValue={creating ? '' : (registered ?? '')}
                                 className="form-control info-style"
-                                type="password"
-                                name="confirm"
-                                autoComplete="new-password"
+                                autoComplete="username"
                                 required
-                                minLength={8}
-                                maxLength={128}
+                                pattern={
+                                    signup ? String.raw`[^\s@]+@[^\s@]+\.[^\s@]+` : String.raw`\S+`
+                                }
+                                maxLength={254}
                             />
                         </label>
-                    )}
-                    {setup && (
-                        <>
+                        {signup && (
                             <label>
-                                {l('Setup key', 'સેટઅપ કી', 'सेटअप कुंजी')}
+                                {l('Mobile number', 'મોબાઇલ નંબર', 'मोबाइल नंबर')}
                                 <input
                                     className="form-control info-style"
+                                    type="tel"
+                                    name="phone"
+                                    autoComplete="tel"
+                                    placeholder="9876543210"
+                                    pattern="(\+91)?[0-9]{10}"
                                     required
-                                    name="code"
-                                    type="password"
-                                    autoComplete="off"
+                                    maxLength={13}
                                 />
                             </label>
-                            {Object.keys(localStorage).some((k) =>
-                                k.startsWith('rojmel.auth.v1.user.'),
-                            ) && (
+                        )}
+                        <label htmlFor="login-password">{l('Password', 'પાસવર્ડ', 'पासवर्ड')}</label>
+                        <div className="password-field">
+                            <input
+                                id="login-password"
+                                name="password"
+                                className="form-control info-style"
+                                type={show ? 'text' : 'password'}
+                                autoComplete={creating ? 'new-password' : 'current-password'}
+                                required
+                                minLength={creating ? 8 : 1}
+                                maxLength={128}
+                                placeholder={
+                                    creating
+                                        ? l(
+                                              'At least 8 characters',
+                                              'ઓછામાં ઓછા 8 અક્ષર',
+                                              'कम से कम 8 अक्षर',
+                                          )
+                                        : undefined
+                                }
+                            />
+                            <button
+                                type="button"
+                                aria-label={l('Show password', 'પાસવર્ડ બતાવો', 'पासवर्ड दिखाएँ')}
+                                aria-pressed={show}
+                                onClick={() => reveal(!show)}
+                            >
+                                {show ? <EyeOff size={18} /> : <Eye size={18} />}
+                            </button>
+                        </div>
+                        {setup && (
+                            <label>
+                                {l('Confirm password', 'પાસવર્ડ ફરી લખો', 'पासवर्ड फिर लिखें')}
+                                <input
+                                    className="form-control info-style"
+                                    type="password"
+                                    name="confirm"
+                                    autoComplete="new-password"
+                                    required
+                                    minLength={8}
+                                    maxLength={128}
+                                />
+                            </label>
+                        )}
+                        {setup && (
+                            <>
                                 <label>
-                                    <input type="checkbox" name="import" defaultChecked />{' '}
-                                    {l(
-                                        'Import users from this browser',
-                                        'આ બ્રાઉઝરના યુઝર આયાત કરો',
-                                        'इस ब्राउज़र के यूज़र आयात करें',
-                                    )}
+                                    {l('Setup key', 'સેટઅપ કી', 'सेटअप कुंजी')}
+                                    <input
+                                        className="form-control info-style"
+                                        required
+                                        name="code"
+                                        type="password"
+                                        autoComplete="off"
+                                    />
                                 </label>
-                            )}
-                        </>
-                    )}
-                    {error && (
-                        <div role="alert" className="text-danger">
-                            {error}
-                        </div>
-                    )}
-                    {notice && (
-                        <div role="status" className="text-success">
-                            {l(
-                                'Account created. Sign in to continue.',
-                                'ખાતું બન્યું છે. હવે સાઇન ઇન કરો.',
-                                'खाता बन गया। अब साइन इन करें।',
-                            )}
-                        </div>
-                    )}
-                    <button className="btn auth-submit" disabled={busy}>
-                        {busy ? '…' : title}
-                        <ArrowRight size={17} />
-                    </button>
-                </form>
+                                {Object.keys(localStorage).some((k) =>
+                                    k.startsWith('rojmel.auth.v1.user.'),
+                                ) && (
+                                    <label>
+                                        <input type="checkbox" name="import" defaultChecked />{' '}
+                                        {l(
+                                            'Import users from this browser',
+                                            'આ બ્રાઉઝરના યુઝર આયાત કરો',
+                                            'इस ब्राउज़र के यूज़र आयात करें',
+                                        )}
+                                    </label>
+                                )}
+                            </>
+                        )}
+                        {error && (
+                            <div role="alert" className="text-danger">
+                                {error}
+                            </div>
+                        )}
+                        {notice && (
+                            <div role="status" className="text-success">
+                                {l(
+                                    'Account created. Sign in to continue.',
+                                    'ખાતું બન્યું છે. હવે સાઇન ઇન કરો.',
+                                    'खाता बन गया। अब साइन इन करें।',
+                                )}
+                            </div>
+                        )}
+                        <button className="btn auth-submit" disabled={busy}>
+                            {busy ? '…' : title}
+                            <ArrowRight size={17} />
+                        </button>
+                    </form>
+                )}
+                {!setup && (
+                    <p className="text-center mt-3 mb-0 small">
+                        {signup
+                            ? l('Already have an account?', 'પહેલેથી ખાતું છે?', 'पहले से खाता है?')
+                            : l('New here?', 'નવું ખાતું બનાવવું છે?', 'नया खाता बनाना है?')}{' '}
+                        <a className="fw-semibold" href={signup ? '/signin' : '/signup'}>
+                            {signup ? signInTitle : signUpTitle}
+                        </a>
+                    </p>
+                )}
             </section>
         </main>
     );
