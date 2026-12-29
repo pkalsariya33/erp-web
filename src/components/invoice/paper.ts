@@ -17,12 +17,34 @@ export function draw(
         d.title,
         'INVOICE NO : ' + d.number,
         'DATE : ' + date(d.date),
+        { x: 29.5, y: 29.5, width: 781, height: 1127, marginPx: 16 },
     );
     box(30, 91, 780, 137);
-    text(d.company, 420, 126, 748, 32, true, 'center', navy);
-    [d.address, 'GSTIN: ' + d.gstin, 'Email ID: ' + d.email, 'PAN NO. ' + d.pan].forEach((s, i) =>
-        text(s, 420, 150 + 21 * i, 742, i === 0 ? 18 : 16, false, 'center'),
-    );
+    const seller = [
+        { value: d.company.trim(), size: 32, height: 38, bold: true },
+        { value: d.address.trim(), size: 18, height: 23 },
+        { value: 'GSTIN: ' + d.gstin, size: 16, height: 21 },
+        { value: 'Email ID: ' + d.email, size: 16, height: 21 },
+        { value: 'PAN NO. ' + d.pan, size: 16, height: 21 },
+    ].filter((line) => line.value);
+    const height = seller.reduce((sum, line) => sum + line.height, 0);
+    let top = 91 + (137 - height) / 2;
+    c.save();
+    c.textBaseline = 'middle';
+    for (const line of seller) {
+        text(
+            line.value,
+            37,
+            top + line.height / 2,
+            766,
+            line.size,
+            line.bold,
+            'left',
+            line.bold ? navy : ink,
+        );
+        top += line.height;
+    }
+    c.restore();
     box(30, 228, 398, 154, blue);
     box(428, 228, 382, 154, blue);
     text('Bill To: ' + d.billTo, 37, 255, 382, 19, true, 'left', navy);
@@ -33,7 +55,7 @@ export function draw(
     text('Payment Due Date: ' + date(d.due), 437, 302, 362);
     text('Payment Mode: ' + d.mode, 437, 326, 362);
     const edges = [30, 428, 518, 592, 684, 810];
-    const bottom = last ? 778 : 1094;
+    const bottom = last ? 778 : 1120;
     ['Description', 'HSN Code', 'Qty', 'Rate', 'Amount'].forEach((label, i) => {
         const x = edges[i],
             w = edges[i + 1] - x;
@@ -74,6 +96,9 @@ export function draw(
         box(30, 995, 780, 161);
         text(d.signature, 37, 1039, 760, 17, true, 'left', ink, true);
         text(d.signer, 37, 1146, 760, 16, true, 'left', ink, true);
-    } else text('Continued…', 804, 1125, 300, 16, true, 'right');
-    if (pages > 1) text(page + 1 + ' / ' + pages, 804, 1177, 120, 13, false, 'right');
+    } else {
+        box(30, 1120, 780, 36);
+        text('Continued…', 37, 1145, 300, 16, true);
+    }
+    if (pages > 1) text(page + 1 + ' / ' + pages, 804, 1145, 120, 13, false, 'right');
 }

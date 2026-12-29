@@ -69,7 +69,7 @@ test('administrator setup, role isolation, session and logout in a temporary wor
         const req = { cookies: { get: () => ({ value: token }) } };
         assert.equal((await auth.current(req)).role, role);
         assert.equal(allowed(role, '/users'), role === 'Admin');
-        assert.equal(allowed(role, '/cash-book'), role !== 'Viewer');
+        assert.equal(allowed(role, '/backup'), true);
         await auth.logout(req);
         assert.equal(await auth.current(req), null);
     }

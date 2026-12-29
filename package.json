@@ -4,13 +4,14 @@
     "description": "",
     "main": "index.js",
     "scripts": {
-        "test": "tsc --outDir .next/unit --target es2020 --module commonjs --skipLibCheck src/lib/accounting.ts && node --test tests/accounting.test.cjs",
+        "test": "tsc --outDir .next/unit --target es2020 --module commonjs --skipLibCheck src/components/invoice/model.ts && node --test tests/invoice.test.cjs",
         "predev": "node scripts/local-db.cjs ensure",
         "dev": "next dev",
         "build": "next build",
         "postbuild": "node scripts/build-worker.cjs",
         "db:start": "node scripts/local-db.cjs",
         "db:stop": "node scripts/local-db.cjs stop",
+        "admin:update": "node --env-file=.env.local scripts/local-admin.cjs",
         "test:sync": "node --env-file=.env.local tests/sync.cjs",
         "prestart": "node scripts/local-db.cjs ensure",
         "start": "next start",
@@ -24,7 +25,6 @@
     "license": "ISC",
     "type": "commonjs",
     "dependencies": {
-        "@hookform/resolvers": "^7.0.21",
         "@netlify/database": "^2.0.6",
         "bootstrap": "^5.3.9",
         "date-fns": "^4.4.0",
@@ -36,9 +36,7 @@
         "pg": "^8.23.1",
         "react": "^18.3.1",
         "react-dom": "^18.3.1",
-        "react-hook-form": "^7.93.0",
         "sonner": "^2.0.8",
-        "xlsx": "^0.18.5",
         "zod": "^4.6.7"
     },
     "devDependencies": {

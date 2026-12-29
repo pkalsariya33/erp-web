@@ -1,5 +1,5 @@
-import { defaultPlans, planSchema } from '@/lib/plans';
 import { verifySms } from '@/lib/verifySms';
+import { emailPattern, mobilePattern } from '@/lib/contactFormat';
 import { NextRequest, NextResponse } from 'next/server';
 import { pbkdf2, randomBytes, randomUUID, createHash, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -24,18 +24,10 @@ CREATE TABLE IF NOT EXISTS erp_contact_requests(
 CREATE INDEX IF NOT EXISTS erp_contact_requests_expiry ON erp_contact_requests(expires);
 CREATE TABLE IF NOT EXISTS erp_contact_checks (digest text PRIMARY KEY, expires timestamptz NOT NULL);
 CREATE INDEX IF NOT EXISTS erp_contact_expiry ON erp_contact_checks(expires);
+ALTER TABLE erp_accounts ADD COLUMN IF NOT EXISTS language text NOT NULL DEFAULT 'gu' CHECK (language IN ('gu','hi','en'));
 ALTER TABLE erp_accounts ADD COLUMN IF NOT EXISTS phone_verified boolean NOT NULL DEFAULT false;
 ALTER TABLE erp_accounts ADD COLUMN IF NOT EXISTS password_enabled boolean NOT NULL DEFAULT true;
-ALTER TABLE erp_accounts ADD COLUMN IF NOT EXISTS plan_tier smallint CHECK(plan_tier BETWEEN 0 AND 2);
-CREATE TABLE IF NOT EXISTS erp_deleted_counts(tier smallint PRIMARY KEY, total integer NOT NULL);
-ALTER TABLE erp_accounts ADD COLUMN IF NOT EXISTS managed_plan boolean NOT NULL DEFAULT false;
-ALTER TABLE erp_accounts ADD COLUMN IF NOT EXISTS trial_until timestamptz;
-ALTER TABLE erp_accounts ADD COLUMN IF NOT EXISTS paid_until timestamptz;
-ALTER TABLE erp_accounts ADD COLUMN IF NOT EXISTS requested_tier smallint CHECK (requested_tier BETWEEN 0 AND 2);
-ALTER TABLE erp_accounts ADD COLUMN IF NOT EXISTS requested_price integer;
-CREATE TABLE IF NOT EXISTS erp_offers(id integer PRIMARY KEY CHECK(id=1),days integer NOT NULL DEFAULT 7 CHECK(days BETWEEN 0 AND 365),removed integer[] NOT NULL DEFAULT '{}');
-INSERT INTO erp_offers(id) VALUES(1) ON CONFLICT DO NOTHING;
-CREATE TABLE IF NOT EXISTS erp_plans (tier smallint PRIMARY KEY CHECK (tier BETWEEN 0 AND 2), monthly integer NOT NULL CHECK (monthly > 0), features text[] NOT NULL, revision integer NOT NULL);
+CREATE TABLE IF NOT EXISTS erp_user_stats(singleton boolean PRIMARY KEY CHECK(singleton), deleted integer NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS erp_sms_activity(phone text PRIMARY KEY,requested_at timestamptz NOT NULL,verified_at timestamptz);
 CREATE TABLE IF NOT EXISTS erp_sms_limits(bucket text PRIMARY KEY,expires timestamptz NOT NULL,hits int NOT NULL);
  CREATE UNIQUE INDEX IF NOT EXISTS erp_single_admin ON erp_accounts(role) WHERE role='admin';
@@ -58,22 +50,12 @@ const login = z.string().trim().min(1).max(254).toLowerCase();
 const password = z.string().min(8).max(128);
 const email = login.regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/);
 const mobile = (value: string) => value.replace(/^\+91(?=[0-9]{10}$)/, '');
-const phone = z
-    .string()
-    .trim()
-    .transform(mobile)
-    .pipe(z.string().regex(/^[0-9]{10}$/));
-const realEmail = email
-    .pipe(z.email())
+const realPhone = z.string().trim().regex(mobilePattern).transform(mobile);
+const realEmail = login
+    .regex(emailPattern)
     .refine(
         (v) => !/(?:@|\.)(?:example\.(?:com|net|org)|invalid|test|localhost|example)$/i.test(v),
     );
-const realPhone = phone.pipe(
-    z
-        .string()
-        .regex(/^[6-9]\d{9}$/)
-        .refine((v) => !/^(\d)\1{9}$/.test(v)),
-);
 const proof = z.string().length(44);
 const proofs = { emailProof: proof, phoneProof: proof };
 const encoded = z.string().regex(/^[A-Za-z0-9+/]{43}=$/);
@@ -83,11 +65,12 @@ const code = z
     .string()
     .regex(/^\d{4,10}$/)
     .optional();
+const language = z.enum(['gu', 'hi', 'en']);
 const schema = z.discriminatedUnion('action', [
     z.object({ action: z.literal('contactMode') }),
     z.object({
         action: z.literal('manualContacts'),
-        email: realEmail,
+        email: realEmail.or(z.literal('')),
         phone: realPhone.optional(),
         customer: z.boolean(),
         ticket: z.uuid(),
@@ -110,41 +93,15 @@ const schema = z.discriminatedUnion('action', [
     }),
     z.object({
         action: z.literal('recover'),
-        destination: z.union([email, phone]),
+        destination: z.union([realEmail, realPhone]),
         reset: z.object({ code: code.unwrap(), password }).optional(),
     }),
     z.object({ action: z.literal('status') }),
     z.object({ action: z.literal('registration') }),
     z.object({ action: z.literal('identity') }),
+    z.object({ action: z.literal('language'), language }),
     z.object({ action: z.literal('logout') }),
     z.object({ action: z.literal('dashboard') }),
-    z.object({
-        action: z.literal('assignPlan'),
-        user,
-        tier: z.number().int().min(0).max(2).nullable(),
-    }),
-    z.object({ action: z.literal('offers') }),
-    z.object({ action: z.literal('trial') }),
-    z.object({ action: z.literal('trialDays'), days: z.number().int().min(0).max(365) }),
-    z.object({
-        action: z.literal('togglePlan'),
-        tier: planSchema.shape.tier,
-        removed: z.boolean(),
-    }),
-    z.object({
-        action: z.literal('requestPlan'),
-        tier: planSchema.shape.tier,
-        price: planSchema.shape.monthly,
-    }),
-    z.object({
-        action: z.literal('reviewPlan'),
-        user,
-        tier: planSchema.shape.tier,
-        price: planSchema.shape.monthly,
-        approve: z.boolean(),
-    }),
-    z.object({ action: z.literal('plans') }),
-    z.object({ action: z.literal('savePlan'), plan: planSchema }),
     z.object({ action: z.literal('users') }),
     z.object({ action: z.literal('tracking') }),
     z.object({
@@ -165,13 +122,19 @@ const schema = z.discriminatedUnion('action', [
     }),
     z.object({
         action: z.literal('otpSignup'),
+        language: language.default('gu'),
         name,
         login: realEmail,
         phone: realPhone,
         ...proofs,
         password: password.optional(),
     }),
-    z.object({ action: z.literal('otpSignin'), phone, code, password: password.optional() }),
+    z.object({
+        action: z.literal('otpSignin'),
+        phone: realPhone,
+        code,
+        password: password.optional(),
+    }),
     z.object({
         action: z.literal('linkPhone'),
         phone: realPhone,
@@ -181,9 +144,10 @@ const schema = z.discriminatedUnion('action', [
     }),
     z.object({
         action: z.literal('signup'),
+        language: language.default('gu'),
         name,
-        login: email.or(z.literal('')).default(''),
-        phone: phone.or(z.literal('')).default(''),
+        login: realEmail.or(z.literal('')).default(''),
+        phone: realPhone.or(z.literal('')).default(''),
         password,
     }),
     z.object({
@@ -401,8 +365,8 @@ export async function POST(req: NextRequest) {
                 // Serialize phone claims with legacy ID creation and renaming.
                 await db.query('SELECT pg_advisory_xact_lock(718321)');
                 const created = await db.query(
-                    `INSERT INTO erp_accounts(id,login,name,role,salt,verifier,phone,phone_verified,password_enabled,managed_plan,email_verified)
-                     SELECT $1,$2,$8,'user',$3,$4,$5,$6,$7,true,$6
+                    `INSERT INTO erp_accounts(id,login,name,role,salt,verifier,phone,phone_verified,password_enabled,email_verified,language)
+                     SELECT $1,$2,$8,'user',$3,$4,$5,$6,$7,$6,$9
                      WHERE NOT EXISTS (SELECT 1 FROM erp_accounts WHERE login IN ($5, '+91' || $5::text))
                      ON CONFLICT DO NOTHING RETURNING *`,
                     [
@@ -414,6 +378,7 @@ export async function POST(req: NextRequest) {
                         b.action === 'otpSignup',
                         !!b.password,
                         b.name,
+                        b.language,
                     ],
                 );
                 await db.query('COMMIT');
@@ -516,9 +481,7 @@ export async function POST(req: NextRequest) {
     }
     const identity = (
         await pool.query(
-            `SELECT a.plan_tier AS tier, (SELECT features FROM erp_plans WHERE tier=coalesce(a.plan_tier,0)) AS features,a.id,a.login,a.name,a.role,a.phone,a.phone_verified AS "phoneVerified",a.email_verified AS "emailVerified",a.managed_plan AS managed,a.trial_until AS "trialUntil",a.paid_until AS "paidUntil",a.requested_tier AS "requestedTier",a.requested_price AS "requestedPrice",
-             (a.managed_plan AND NOT coalesce(greatest(a.trial_until,a.paid_until)>now(),false)) AS locked,
-             coalesce(a.trial_until>now(),false) AS "trialActive",coalesce(a.paid_until>now(),false) AS "paidActive"
+            `SELECT a.id,a.login,a.name,a.role,a.language,a.phone,a.phone_verified AS "phoneVerified",a.email_verified AS "emailVerified"
              FROM erp_accounts a JOIN erp_sessions s ON s.account=a.id WHERE s.digest=$1 AND s.ended>now()`,
             [digest],
         )
@@ -526,11 +489,15 @@ export async function POST(req: NextRequest) {
     const ownVerifiedContact = (value: string) =>
         (identity?.emailVerified && value === identity.login) ||
         (identity?.phoneVerified && value === identity.phone);
+    if (b.action === 'language') {
+        if (!identity) return fail(403);
+        await pool.query('UPDATE erp_accounts SET language=$1 WHERE id=$2', [
+            b.language,
+            identity.id,
+        ]);
+        return reply(true);
+    }
     if (b.action === 'identity') {
-        if (identity?.role === 'user')
-            identity.features = identity.locked
-                ? []
-                : (identity.features ?? defaultPlans[identity.tier ?? 0].features);
         return reply(identity ?? null);
     }
     if (b.action === 'pendingContacts' || b.action === 'reviewContacts') {
@@ -550,12 +517,13 @@ export async function POST(req: NextRequest) {
         return result.rowCount ? reply(true) : fail(409);
     }
     if (b.action === 'manualContacts') {
+        if (!b.email && (!b.customer || !b.phone)) return fail(400);
         if (!(b.customer ? customerManual : manual)) return fail(403);
-        if (b.customer && (!identity || identity.locked)) return fail(403);
+        if (b.customer && !identity) return fail(403);
         const bootstrap = b.setup && !identity && !(await configured());
         if (b.setup && !bootstrap) return fail(403);
         const direct = identity?.role === 'admin' || bootstrap;
-        const targets = [b.email, ...(b.phone ? [b.phone] : [])];
+        const targets = [b.email, ...(b.phone ? [b.phone] : [])].filter(Boolean);
         const customerKeys = targets.map((destination) =>
             hash(JSON.stringify(['customer', identity?.id, destination])),
         );
@@ -598,7 +566,7 @@ export async function POST(req: NextRequest) {
                     `INSERT INTO erp_contact_requests(reference,ticket,email,phone,customer,expires)
                 SELECT $1,$2,$3,$4,$5,now()+interval '24 hours'
                 WHERE (SELECT count(*) FROM erp_contact_requests WHERE approved IS NULL)<500
-                AND (SELECT count(*) FROM erp_contact_requests WHERE approved IS NULL AND (email=$3 OR phone=$4))<5
+                AND (SELECT count(*) FROM erp_contact_requests WHERE approved IS NULL AND (email=NULLIF($3,'') OR phone=$4))<5
                 ON CONFLICT(ticket) DO NOTHING`,
                     [
                         randomBytes(6).toString('hex').toUpperCase(),
@@ -642,7 +610,7 @@ export async function POST(req: NextRequest) {
         );
     }
     if (b.action === 'contactOtp') {
-        if (b.customer && (!identity || identity.locked)) return fail(403);
+        if (b.customer && !identity) return fail(403);
         if (b.customer && ownVerifiedContact(b.destination)) return reply('verified');
         const known = b.customer
             ? hash(JSON.stringify(['customer', identity.id, b.destination]))
@@ -676,27 +644,6 @@ export async function POST(req: NextRequest) {
         );
         return reply(known ? 'verified' : token);
     }
-    if (b.action === 'offers') {
-        if (!identity) return fail(403);
-        return reply((await pool.query('SELECT days,removed FROM erp_offers WHERE id=1')).rows[0]);
-    }
-    if (b.action === 'trial') {
-        if (identity?.role !== 'user') return fail(403);
-        const started = await pool.query(
-            `UPDATE erp_accounts a SET plan_tier=0,trial_until=now()+o.days*interval '24 hours'
-        FROM erp_offers o WHERE a.id=$1 AND a.managed_plan AND a.trial_until IS NULL AND a.paid_until IS NULL AND o.days>0 AND NOT (0=ANY(o.removed)) RETURNING a.id`,
-            [identity.id],
-        );
-        return started.rowCount ? reply(true) : fail(409);
-    }
-    if (b.action === 'requestPlan') return fail(403);
-    if (b.action === 'plans') {
-        if (!identity) return fail(403);
-        const { rows } = await pool.query('SELECT tier,monthly,features,revision FROM erp_plans');
-        return reply(
-            defaultPlans.map((plan) => rows.find((row) => row.tier === plan.tier) ?? plan),
-        );
-    }
     if (b.action === 'setup') {
         if (await configured()) return reply(false);
         const secret =
@@ -717,61 +664,16 @@ export async function POST(req: NextRequest) {
             return fail(401);
     }
     if (b.action === 'email' && !(await consume(b.email, b.emailProof))) return fail(401);
-    if (b.action === 'trialDays') {
-        await pool.query('UPDATE erp_offers SET days=$1 WHERE id=1', [b.days]);
-        return reply(true);
-    }
-    if (b.action === 'togglePlan') {
-        await pool.query(
-            'UPDATE erp_offers SET removed=CASE WHEN $2 THEN array_append(array_remove(removed,$1),$1) ELSE array_remove(removed,$1) END WHERE id=1',
-            [b.tier, b.removed],
-        );
-        return reply(true);
-    }
-    if (b.action === 'reviewPlan') {
-        const reviewed = await pool.query(
-            `UPDATE erp_accounts SET requested_tier=NULL, requested_price=NULL,
-        plan_tier=CASE WHEN $5 THEN requested_tier ELSE plan_tier END,
-        paid_until=CASE WHEN $5 THEN greatest(now(),trial_until)+interval '1 month' ELSE paid_until END
-        WHERE id=$1 AND login=$2 AND role='user' AND requested_tier=$3 AND requested_price=$4`,
-            [b.user.id, b.user.login, b.tier, b.price, b.approve],
-        );
-        return reviewed.rowCount ? reply('saved') : reply('stale');
-    }
-    if (b.action === 'savePlan') {
-        const { tier, monthly, features, revision } = b.plan;
-        const result = await pool.query(
-            revision === 0
-                ? 'INSERT INTO erp_plans(tier,monthly,features,revision) VALUES($1,$2,$3,1) ON CONFLICT DO NOTHING RETURNING *'
-                : 'UPDATE erp_plans SET monthly=$2,features=$3,revision=revision+1 WHERE tier=$1 AND revision=$4 RETURNING *',
-            revision === 0 ? [tier, monthly, features] : [tier, monthly, features, revision],
-        );
-        return result.rowCount ? reply(result.rows[0]) : fail(409);
-    }
     if (b.action === 'dashboard') {
         const result = await pool.query(`
-        WITH counts AS (
-          SELECT CASE WHEN a.managed_plan AND greatest(a.trial_until,a.paid_until)<=now() THEN -1 ELSE coalesce(a.plan_tier,-1) END tier,count(*)::int AS total,
+SELECT coalesce((SELECT deleted FROM erp_user_stats),0) AS deleted,count(*)::int AS total,
           count(*) FILTER (WHERE EXISTS(SELECT 1 FROM erp_sessions s WHERE s.account=a.id AND s.ended>now()))::int AS active
-          FROM erp_accounts a WHERE a.role='user' GROUP BY 1
-        )
-        SELECT t.tier,coalesce(c.total,0) AS total,coalesce(c.active,0) AS active,coalesce(d.total,0) AS deleted
-        FROM generate_series(-1,2) t(tier) LEFT JOIN counts c USING(tier) LEFT JOIN erp_deleted_counts d USING(tier) ORDER BY t.tier`);
-        return reply(result.rows);
-    }
-    if (b.action === 'assignPlan') {
-        const result = await pool.query(
-            `UPDATE erp_accounts SET plan_tier=$1,
-paid_until=CASE WHEN managed_plan THEN greatest(now(),trial_until)+interval '1 month' ELSE paid_until END,
-requested_tier=NULL,requested_price=NULL
-WHERE id=$2 AND login=$3 AND role='user' AND (NOT managed_plan OR ($1::smallint IS NOT NULL AND NOT coalesce(paid_until>now(),false) AND NOT EXISTS(SELECT 1 FROM erp_offers WHERE $1=ANY(removed))))`,
-            [b.tier, b.user.id, b.user.login],
-        );
-        return reply(result.rowCount ? 'saved' : 'stale');
+FROM erp_accounts a WHERE a.role='user'`);
+        return reply(result.rows[0]);
     }
     if (b.action === 'users') {
         const directory = await pool.query(`
-            SELECT a.id,a.name,a.login,a.role,a.plan_tier AS tier,a.managed_plan AS managed,a.requested_tier AS "requestedTier",a.requested_price AS "requestedPrice",a.trial_until AS "trialUntil",a.paid_until AS "paidUntil",coalesce(a.paid_until>now(),false) AS "paidActive",coalesce(a.trial_until>now(),false) AS "trialActive",coalesce(a.phone,s.phone) AS phone,
+            SELECT a.id,a.name,a.login,a.role,coalesce(a.phone,s.phone) AS phone,
                    s.requested_at AS "requestedAt",s.verified_at AS "verifiedAt"
             FROM (SELECT * FROM erp_accounts WHERE role='user') a
             FULL JOIN erp_sms_activity s ON s.phone=a.phone
@@ -802,7 +704,7 @@ WHERE id=$2 AND login=$3 AND role='user' AND (NOT managed_plan OR ($1::smallint 
         if (b.action === 'delete') {
             const target = (
                 await db.query(
-                    "SELECT phone,plan_tier FROM erp_accounts WHERE id=$1 AND login=$2 AND role='user' FOR UPDATE",
+                    "SELECT phone FROM erp_accounts WHERE id=$1 AND login=$2 AND role='user' FOR UPDATE",
                     [b.user.id, b.user.login],
                 )
             ).rows[0];
@@ -811,8 +713,7 @@ WHERE id=$2 AND login=$3 AND role='user' AND (NOT managed_plan OR ($1::smallint 
                 return reply('stale');
             }
             await db.query(
-                'INSERT INTO erp_deleted_counts(tier,total) VALUES($1,1) ON CONFLICT(tier) DO UPDATE SET total=erp_deleted_counts.total+1',
-                [target.plan_tier ?? -1],
+                'INSERT INTO erp_user_stats(singleton,deleted) VALUES(true,1) ON CONFLICT(singleton) DO UPDATE SET deleted=erp_user_stats.deleted+1',
             );
             await db.query('DELETE FROM erp_sessions WHERE account=$1', [b.user.id]);
             await db.query('DELETE FROM erp_sms_activity WHERE phone=$1', [target.phone]);

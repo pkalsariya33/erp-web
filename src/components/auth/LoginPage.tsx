@@ -1,4 +1,5 @@
 'use client';
+import { emailPattern, mobilePattern } from '@/lib/contactFormat';
 import { useContactCheck } from './ContactCheck';
 import { useEffect, useState, type ReactNode } from 'react';
 import { SmsForm } from './SmsForm';
@@ -96,7 +97,7 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                 }
                 let ok: boolean;
                 if (signup) {
-                    ok = await signUp(String(data.get('name')), login, phone, password);
+                    ok = await signUp(String(data.get('name')), login, phone, password, language);
                 } else {
                     const proofs = await verify(login, phone, false, setup);
                     if (!proofs) return;
@@ -124,7 +125,7 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                 }
 
                 if (signup) {
-                    location.replace('/plans');
+                    location.replace('/');
                     return;
                 }
                 setNotice(true);
@@ -200,16 +201,13 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                     </div>
                 )}
                 {signup && (
-                    <>
-                        <div className="d-flex mb-3">{picker}</div>
-                        <p className="small text-secondary">
-                            {l(
-                                'Enter an email, a mobile number, or both.',
-                                'ઈમેલ અથવા મોબાઇલ નંબર અથવા બંને દાખલ કરો.',
-                                'ईमेल या मोबाइल नंबर या दोनों दर्ज करें।',
-                            )}
-                        </p>
-                    </>
+                    <p className="small text-secondary">
+                        {l(
+                            'Enter an email, a mobile number, or both.',
+                            'ઈમેલ અથવા મોબાઇલ નંબર અથવા બંને દાખલ કરો.',
+                            'ईमेल या मोबाइल नंबर या दोनों दर्ज करें।',
+                        )}
+                    </p>
                 )}
                 {otp && !setup && !signup ? (
                     <SmsForm
@@ -251,11 +249,7 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                                 className="form-control info-style"
                                 autoComplete="username"
                                 required={!signup}
-                                pattern={
-                                    creating
-                                        ? String.raw`[^\s@]+@[^\s@]+\.[^\s@]+`
-                                        : String.raw`\S+`
-                                }
+                                pattern={creating ? emailPattern.source : String.raw`\S+`}
                                 maxLength={254}
                             />
                         </label>
@@ -268,9 +262,8 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                                     name="phone"
                                     autoComplete="tel"
                                     placeholder="9876543210"
-                                    pattern="(\+91)?[0-9]{10}"
+                                    pattern={mobilePattern.source}
                                     required={!signup}
-                                    maxLength={13}
                                 />
                             </label>
                         )}
@@ -364,6 +357,14 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                                     'खाता बन गया। अब साइन इन करें।',
                                 )}
                             </div>
+                        )}
+                        {signup && (
+                            <>
+                                <label htmlFor="language-picker">
+                                    {l('Language', 'ભાષા', 'भाषा')}
+                                </label>
+                                <div className="d-flex">{picker}</div>
+                            </>
                         )}
                         <button className="btn auth-submit" disabled={busy}>
                             {busy ? '…' : title}

@@ -4,7 +4,7 @@ import { useTranslation } from '@/components/layout/language';
 import { WeeklyBackupPanel } from './WeeklyBackupPanel';
 import { PageHeading } from '@/components/common/PageHeading';
 import { toast } from 'sonner';
-import { db, uid, markPending } from '@/lib/db';
+import { db, markPending } from '@/lib/db';
 import { stores } from '@/lib/sync/types';
 import { lastExportKey } from './backupStatus';
 
@@ -17,46 +17,24 @@ export function BackupPage({ adminId }: { adminId: string }) {
             if (d.application !== 'digital-cashbook' || d.version !== 1 || !d.stores)
                 throw Error(t('અમાન્ય બેકઅપ'));
             if (!confirm(t('બેકઅપના રેકોર્ડ ઉમેરવા માટે પુષ્ટિ કરો. સમાન IDના રેકોર્ડ બદલાઈ શકે છે.'))) return;
+            const legacyStores = [...stores, 'ledgerTransactions'] as const;
             await db.transaction(
                 'rw',
-                [
-                    db.financialYears,
-                    db.ledgerAccounts,
-                    db.cashBookTransactions,
-                    db.ledgerTransactions,
-                    db.openingBalances,
-                    db.settings,
-                    db.auditLogs,
-                    db.syncRows,
-                ],
+                [...legacyStores.map((store) => db.table(store)), db.syncRows],
                 async () => {
-                    await db.financialYears.bulkPut(d.stores.financialYears);
-                    await db.ledgerAccounts.bulkPut(d.stores.ledgerAccounts);
-                    await db.cashBookTransactions.bulkPut(d.stores.cashBookTransactions);
-                    await db.ledgerTransactions.bulkPut(d.stores.ledgerTransactions);
-                    await db.openingBalances.bulkPut(d.stores.openingBalances);
-                    await db.settings.bulkPut(
-                        d.stores.settings.filter(
-                            (setting: { id: string }) => setting.id !== lastExportKey,
-                        ),
-                    );
-                    await db.auditLogs.bulkPut(d.stores.auditLogs);
-                    for (const store of stores) {
-                        for (const row of d.stores[store]) {
+                    for (const store of legacyStores) {
+                        const rows = d.stores[store] as { id: string }[];
+                        const restored =
+                            store === 'settings'
+                                ? rows.filter((row) => row.id !== lastExportKey)
+                                : rows;
+                        await db.table(store).bulkPut(restored);
+                        if (store === 'ledgerTransactions') continue;
+                        for (const row of restored) {
                             if (store !== 'settings' || row.id === 'department')
                                 await markPending(store, row.id);
                         }
                     }
-
-                    const auditId = uid();
-
-                    await markPending('auditLogs', auditId);
-                    await db.auditLogs.add({
-                        id: auditId,
-                        action: 'બેકઅપ પુનઃસ્થાપન',
-                        recordId: 'backup',
-                        at: new Date().toISOString(),
-                    });
                 },
             );
             toast.success(t('બેકઅપ પુનઃસ્થાપિત થયું'));
@@ -79,7 +57,7 @@ export function BackupPage({ adminId }: { adminId: string }) {
                     />
                 </label>
             </PageHeading>
-            <WeeklyBackupPanel adminId={adminId} />
+            <WeeklyBackupPanel accountId={adminId} weekly />
             <div className="panel">
                 <p className="sub">
                     {t(

@@ -15,8 +15,8 @@ export function runPdf(id: string, manual = false) {
     if (running) return running;
     const execute = async () => {
         if (!manual && Date.now() - lastPdf(id) < week) return;
-        const { adminPdf } = await import('./adminPdf');
-        await adminPdf(id);
+        const { exportCustomers } = await import('./customerPdf');
+        await exportCustomers(id);
         localStorage.setItem(key(id), String(Date.now()));
         window.dispatchEvent(new Event('weekly-pdf'));
     };

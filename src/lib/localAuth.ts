@@ -1,30 +1,14 @@
+import type { Language } from '@/components/layout/language';
 export type Role = 'admin' | 'user';
 export type Identity = {
-    tier?: number | null;
-    features?: import('./plans').Plan['features'] | null;
+    language?: Language;
     phone?: string | null;
-    managed?: boolean;
-    locked?: boolean;
-    trialUntil?: string;
-    trialActive?: boolean;
-    paidUntil?: string;
-    paidActive?: boolean;
-    requestedTier?: number | null;
-    requestedPrice?: number;
     role: Role;
     login: string;
     name: string;
     id: string;
 };
-export type UserSession = {
-    id: string;
-    userId: string;
-    started: number;
-    ended: number;
-    reason: 'logout' | 'replaced' | 'reset' | 'expired';
-};
-export type UserChange =
-    | { action: 'reviewPlan'; user: Identity; tier: number; price: number; approve: boolean }
+type UserChange =
     | {
           action: 'add';
           name: string;
@@ -34,7 +18,6 @@ export type UserChange =
           emailProof: string;
           phoneProof: string;
       }
-    | { action: 'assignPlan'; user: Identity; tier: number | null }
     | { action: 'delete'; user: Identity }
     | { action: 'email'; user: Identity; email: string; emailProof: string }
     | { action: 'password'; user: Identity; password: string };
@@ -53,16 +36,21 @@ export const registeredLogin = () => request<string | null>({ action: 'registrat
 export const currentIdentity = () => request<Identity | null>({ action: 'identity' });
 export const signIn = (login: string, password: string) =>
     request<boolean>({ action: 'signin', login, password });
-export const signUp = (name: string, login: string, phone: string, password: string) =>
-    request<boolean>({ action: 'signup', name, login, phone, password });
+export const saveLanguage = (language: Language) =>
+    request<boolean>({ action: 'language', language });
+export const signUp = (
+    name: string,
+    login: string,
+    phone: string,
+    password: string,
+    language: Language,
+) => request<boolean>({ action: 'signup', name, login, phone, password, language });
 export const saveUser = (change: UserChange) => request<string>(change);
-export type ListedUser = Identity & { phone: string | null; tier: number | null };
+export type ListedUser = Identity & { phone: string | null };
 export type DirectoryRow = (
     ListedUser | { id: null; name: null; login: null; phone: string; role: null }
 ) & { requestedAt: string | null; verifiedAt: string | null };
 export const listUsers = () => request<DirectoryRow[]>({ action: 'users' });
-export const trackingData = () =>
-    request<{ users: Identity[]; sessions: UserSession[] }>({ action: 'tracking' });
 export function setupAdmin(
     login: string,
     password: string,
@@ -101,21 +89,8 @@ export const smsAuth = (body: {
 export const recoverPassword = (destination: string, reset?: { code: string; password: string }) =>
     request<'sent' | true>({ action: 'recover', destination, reset });
 
-import type { Plan } from './plans';
-export const getPlans = () => request<Plan[]>({ action: 'plans' });
-export const savePlan = (plan: Plan) => request<Plan>({ action: 'savePlan', plan });
-
-export type PlanCounts = { tier: number; total: number; active: number; deleted: number };
-export const dashboardCounts = () => request<PlanCounts[]>({ action: 'dashboard' });
-
-export type Offers = { days: number; removed: number[] };
-export const getOffers = () => request<Offers>({ action: 'offers' });
-export const changeOffer = (
-    body:
-        | { action: 'trialDays'; days: number }
-        | { action: 'togglePlan'; tier: number; removed: boolean },
-) => request<boolean>(body);
-export const startTrial = () => request<boolean>({ action: 'trial' });
+export type UserCounts = { total: number; active: number; deleted: number };
+export const dashboardCounts = () => request<UserCounts>({ action: 'dashboard' });
 
 export type ContactProofs = { emailProof: string; phoneProof: string };
 export const contactOtp = (destination: string, customer: boolean, code?: string, lookup = false) =>
@@ -129,7 +104,7 @@ export type ContactReview = { reference: string; email: string; phone?: string; 
 export const pendingContacts = () => request<ContactReview[]>({ action: 'pendingContacts' });
 export const reviewContacts = (reference: string, approve: boolean) =>
     request<boolean>({ action: 'reviewContacts', reference, approve });
-export type ManualContact = {
+type ManualContact = {
     email: string;
     phone?: string;
     customer: boolean;

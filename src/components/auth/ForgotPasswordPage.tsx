@@ -1,4 +1,5 @@
 'use client';
+import { emailPattern, mobilePattern } from '@/lib/contactFormat';
 import { useState, useEffect, type FormEvent } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { contactMode, recoverPassword } from '@/lib/localAuth';
@@ -135,8 +136,10 @@ export function ForgotPasswordPage() {
                                         type={mobile ? 'tel' : 'email'}
                                         required
                                         autoComplete={mobile ? 'tel' : 'email'}
-                                        maxLength={mobile ? 13 : 254}
-                                        pattern={mobile ? String.raw`(\+91)?[0-9]{10}` : undefined}
+                                        maxLength={mobile ? undefined : 254}
+                                        pattern={
+                                            mobile ? mobilePattern.source : emailPattern.source
+                                        }
                                     />
                                 </label>
                             ) : (

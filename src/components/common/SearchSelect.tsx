@@ -7,10 +7,11 @@ import { useTranslation } from '../layout/language';
 
 // Keep the native control for form submission, validation, reset and React change events.
 export function SearchSelect({
+    triggerId,
     className = '',
     children,
     ...props
-}: SelectHTMLAttributes<HTMLSelectElement>) {
+}: SelectHTMLAttributes<HTMLSelectElement> & { triggerId?: string }) {
     const native = useRef<HTMLSelectElement>(null);
     const trigger = useRef<HTMLButtonElement>(null);
     const [label, setLabel] = useState('');
@@ -34,6 +35,7 @@ export function SearchSelect({
     return (
         <>
             <button
+                id={triggerId}
                 type="button"
                 ref={trigger}
                 disabled={props.disabled}
@@ -104,7 +106,11 @@ function Options({
     const [index, setIndex] = useState(Math.max(0, select.selectedIndex));
     const options = Array.from(select.options).filter(
         (o) =>
-            !o.hidden && !o.disabled && o.label.toLowerCase().includes(query.trim().toLowerCase()),
+            !o.hidden &&
+            !o.disabled &&
+            [o.label, o.dataset.search].some((value) =>
+                value?.toLowerCase().includes(query.trim().toLowerCase()),
+            ),
     );
     const active = Math.min(index, options.length - 1);
     function choose(option: HTMLOptionElement) {

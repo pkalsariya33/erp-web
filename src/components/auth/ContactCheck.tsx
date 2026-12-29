@@ -47,10 +47,10 @@ export function useContactCheck() {
                 setStep({ destination: destination.trim(), customer, finish: resolve });
             });
         };
-        const emailProof = await check(email);
-        const phoneProof = emailProof && phone !== undefined ? await check(phone) : '';
+        const emailProof = customer && !email ? '' : await check(email);
+        const phoneProof = emailProof !== null && phone !== undefined ? await check(phone) : '';
         setStep(undefined);
-        if (!emailProof || phoneProof === null) return null;
+        if (emailProof === null || phoneProof === null) return null;
         return { emailProof, phoneProof };
     }
     return {

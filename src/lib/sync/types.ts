@@ -9,7 +9,7 @@ export const stores = [
 
 export type Store = (typeof stores)[number];
 
-export type Value = { id: string; [field: string]: unknown } | null;
+type Value = { id: string; [field: string]: unknown } | null;
 
 export type Change = { store: Store; id: string; revision: number; value: Value };
 

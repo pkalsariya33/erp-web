@@ -1,5 +1,5 @@
 import { z } from 'zod';
-export const groups = {
+const groups = {
     Sales: [
         'Tax invoice',
         'Sales return',
@@ -13,16 +13,15 @@ export const groups = {
     Expenses: ['Expense bill', 'Expense order', 'Expense payment'],
     Loans: ['Loan received', 'Loan repayment'],
 } as const;
-export type Kind = (typeof groups)[keyof typeof groups][number];
-export const kinds = Object.values(groups).flat() as [Kind, ...Kind[]];
-export const links: Partial<Record<Kind, Kind>> = {
+type Kind = (typeof groups)[keyof typeof groups][number];
+const kinds = Object.values(groups).flat() as [Kind, ...Kind[]];
+const links: Partial<Record<Kind, Kind>> = {
     'Expense payment': 'Expense bill',
     'Customer receipt': 'Tax invoice',
     'Supplier payment': 'Purchase bill',
     'Sales return': 'Tax invoice',
     'Loan repayment': 'Loan received',
 };
-export const billKinds: Kind[] = ['Tax invoice', 'Purchase bill', 'Expense bill', 'Sales return'];
 const money = z.number().int().nonnegative().max(1e14);
 const text = z.string().max(500);
 const date = z.iso.date();
@@ -79,9 +78,8 @@ export const recordSchema = z.discriminatedUnion('type', [
     }),
 ]);
 export type RecordRow = z.infer<typeof recordSchema>;
-export type Doc = Extract<RecordRow, { type: 'Document' }>;
-export type Item = Extract<RecordRow, { type: 'Inventory' }>;
-export type Line = Doc['lines'][number];
+type Doc = Extract<RecordRow, { type: 'Document' }>;
+type Item = Extract<RecordRow, { type: 'Inventory' }>;
 export function totals(d: Pick<Doc, 'lines' | 'inter'>) {
     let taxable = 0,
         igst = 0,
@@ -114,7 +112,7 @@ export function flow(d: Doc) {
     };
     return (sign[d.kind] ?? 0) * totals(d).total;
 }
-export const sum = (docs: Doc[], fn: (d: Doc) => number) => docs.reduce((a, d) => a + fn(d), 0);
+const sum = (docs: Doc[], fn: (d: Doc) => number) => docs.reduce((a, d) => a + fn(d), 0);
 export function outstanding(d: Doc, docs: Doc[]) {
     return (
         (d.bank && d.kind !== 'Loan received' ? 0 : totals(d).total) -
@@ -181,7 +179,7 @@ export function stockAt(items: Item[], docs: Doc[], end = '9999-12-31') {
     }
     return { stock, costs };
 }
-export function split(records: RecordRow[]) {
+function split(records: RecordRow[]) {
     return {
         docs: records.filter((r) => r.type === 'Document'),
         items: records.filter((r) => r.type === 'Inventory'),

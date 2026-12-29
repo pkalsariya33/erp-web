@@ -9,7 +9,6 @@ import { navigateClientSide } from '@/lib/utils/navigation';
 import { initialize } from '@/lib/db';
 
 import { useWeeklyBackup } from '../backup/weeklyBackup';
-import { PlansPage } from '../PlansPage';
 import { AppContent } from '@/components/AppContent';
 import { useBookSync } from '@/lib/sync/useBookSync';
 
@@ -17,37 +16,21 @@ import { ForgotPasswordPage } from '../auth/ForgotPasswordPage';
 import { LoginPage } from '../auth/LoginPage';
 import { currentIdentity, signOut, type Identity } from '@/lib/localAuth';
 import { LogOut } from 'lucide-react';
-import { PlanAccess } from './PlanAccess';
-function userRoute(account: Identity, path: string) {
-    const f = account.features ?? [];
-    return (
-        path === '/' ||
-        path === '/plans' ||
-        (path === '/customers' && (f.includes('customers') || f.includes('invoices'))) ||
-        (path === '/cash-book' && f.includes('cashbook'))
-    );
-}
-const sidebarRoutes = ['/', '/customers', '/cash-book', '/plans', '/backup', '/users'];
+const userRoutes = ['/', '/customers', '/invoices', '/backup'];
+const sidebarRoutes = [...userRoutes, '/users'];
 const authPaths = ['/login', '/signin', '/signup', '/forgot-password', '/verify-otp'];
 export function AppShell() {
-    const [language, setLanguage] = useState<Language>('gu');
+    const [identity, setIdentity] = useState<Identity | null>(null);
+    const [signupLanguage, setSignupLanguage] = useState<Language>('gu');
+    const language = identity?.language ?? signupLanguage;
     const t = translator(language);
     useEffect(() => {
         document.documentElement.lang = language;
         document.title = brandName[language] + ' | ' + tagline[language];
     }, [language]);
-    useEffect(() => {
-        try {
-            const saved = localStorage.getItem('rojmel.language');
-            if (saved === 'gu' || saved === 'hi' || saved === 'en') setLanguage(saved);
-        } catch {
-            // Keep the default when browser storage is disabled.
-        }
-    }, []);
     const [route, setRoute] = useState('/');
     const [startup, setStartup] = useState<'loading' | 'ready' | 'error'>('loading');
     const [startupError, setStartupError] = useState('');
-    const [identity, setIdentity] = useState<Identity | null>(null);
     const admin = identity?.role === 'admin';
     useWeeklyBackup(startup === 'ready' && admin ? identity.id : undefined);
     useBookSync(startup === 'ready' && admin);
@@ -60,12 +43,9 @@ export function AppShell() {
                 checkingSession = false;
                 if (account) {
                     await initialize(account.role === 'user' ? account.id : undefined);
-                    if (account.locked) {
-                        history.replaceState({}, '', '/plans');
-                        setRoute('/plans');
-                    } else if (
+                    if (
                         authPaths.includes(location.pathname) ||
-                        (account.role === 'user' && !userRoute(account, location.pathname))
+                        (account.role === 'user' && !userRoutes.includes(location.pathname))
                     ) {
                         history.replaceState({}, '', '/');
                         setRoute('/');
@@ -105,9 +85,7 @@ export function AppShell() {
             try {
                 const next = await currentIdentity();
                 if (next?.id === identity.id) {
-                    if (next.locked !== identity.locked) {
-                        location.replace(next.locked ? '/plans' : '/');
-                    } else if (JSON.stringify(next) !== JSON.stringify(identity)) setIdentity(next);
+                    if (JSON.stringify(next) !== JSON.stringify(identity)) setIdentity(next);
                     return;
                 }
             } catch {}
@@ -145,18 +123,11 @@ export function AppShell() {
         );
     const languagePicker = (
         <SearchSelect
-            className={`info-style form-select language-select ${route === '/signup' ? 'w-100' : 'w-auto'}`}
+            triggerId="language-picker"
+            className="info-style form-select language-select w-100"
             aria-label={t('ભાષા')}
             value={language}
-            onChange={(event) => {
-                const next = event.target.value as Language;
-                setLanguage(next);
-                try {
-                    localStorage.setItem('rojmel.language', next);
-                } catch {
-                    // The selection still applies for this session.
-                }
-            }}
+            onChange={(event) => setSignupLanguage(event.target.value as Language)}
         >
             <option lang="gu" value="gu">
                 ગુજરાતી
@@ -180,29 +151,11 @@ export function AppShell() {
             </LanguageContext.Provider>
         );
     const logout = language === 'gu' ? 'સાઇન આઉટ' : language === 'hi' ? 'साइन आउट' : 'Sign out';
-    if (identity.locked)
-        return (
-            <LanguageContext.Provider value={language}>
-                <main className="signup-plans">
-                    <div>
-                        <header className="d-flex align-items-center justify-content-between mb-4">
-                            <div className="d-flex align-items-center gap-2">
-                                <Brand />
-                            </div>
-                            <button className="btn secondary" onClick={() => signOut(identity)}>
-                                <LogOut size={16} /> {logout}
-                            </button>
-                        </header>
-                        <PlansPage identity={identity} />
-                    </div>
-                </main>
-            </LanguageContext.Provider>
-        );
     const visibleMenu = menuItems.filter(({ path }) =>
-        admin ? sidebarRoutes.includes(path) : userRoute(identity, path),
+        admin ? sidebarRoutes.includes(path) : userRoutes.includes(path),
     );
     const activeRoute =
-        (!admin && !userRoute(identity, route)) || authPaths.includes(route) ? '/' : route;
+        (!admin && !userRoutes.includes(route)) || authPaths.includes(route) ? '/' : route;
     const go = (path: string) => {
         navigateClientSide(path);
         window.scrollTo({ top: 0, behavior: 'instant' });
@@ -259,7 +212,6 @@ export function AppShell() {
                         <div className="top-title">
                             <b className="d-none d-lg-block">{tagline[language]}</b>
                         </div>
-                        {activeRoute === '/' && languagePicker}
                         <span className="login-name">{identity.name}</span>
                         <button
                             type="button"
@@ -269,13 +221,10 @@ export function AppShell() {
                             onClick={() => signOut(identity)}
                         >
                             <LogOut size={17} />
-                            <span>{logout}</span>
                         </button>
                     </header>
                     <section className="content w-100 mx-auto">
-                        <PlanAccess.Provider value={admin ? undefined : (identity.features ?? [])}>
-                            <AppContent route={activeRoute} identity={identity} />
-                        </PlanAccess.Provider>
+                        <AppContent route={activeRoute} identity={identity} />
                     </section>
                 </main>
             </div>

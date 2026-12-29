@@ -8,15 +8,6 @@ const pool = new (require('pg').Pool)({
     max: 1,
     options: '-c search_path=pg_temp',
 });
-const plans = {};
-new Function(
-    'exports',
-    'require',
-    ts.transpile(fs.readFileSync('src/lib/plans.ts', 'utf8'), {
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ES2022,
-    }),
-)(plans, require);
 const route = {},
     sms = {};
 new Function(
@@ -26,6 +17,14 @@ new Function(
         target: ts.ScriptTarget.ES2022,
     }),
 )(sms);
+const formats = {};
+new Function(
+    'exports',
+    ts.transpile(fs.readFileSync('src/lib/contactFormat.ts', 'utf8'), {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+    }),
+)(formats);
 const sentCodes = new Set();
 global.fetch = async (url, { body }) => {
     const to = body.get('To');
@@ -43,8 +42,8 @@ new Function(
         target: ts.ScriptTarget.ES2022,
     }),
 )(route, (k) =>
-    k === '@/lib/plans'
-        ? plans
+    k === '@/lib/contactFormat'
+        ? formats
         : k === '@/lib/verifySms'
           ? sms
           : k === '@/lib/pool'
@@ -78,6 +77,47 @@ async function run() {
         post({ action: 'contactOtp', destination, customer, code }, cookie);
     assert.equal((await send('test@example.com')).status, 400);
     assert.equal((await send('9999999999')).status, 400);
+
+    const phoneInput = new RegExp(formats.mobilePattern.source, 'v');
+    const emailInput = new RegExp(formats.emailPattern.source, 'v');
+    for (const value of ['6123456789', '+917123456789', '8123456789', phone])
+        assert.ok(phoneInput.test(value));
+    assert.ok(emailInput.test('test.user+erp@mail.example.in'));
+    for (const value of [
+        '1234567890',
+        '+441234567890',
+        '9999999999',
+        '+916666666666',
+        '987654321',
+        '91234567890',
+        '98765x4321',
+    ]) {
+        assert.ok(!phoneInput.test(value));
+        assert.equal((await post({ action: 'otpSignin', phone: value })).status, 400);
+        assert.equal(
+            (await post({ action: 'signup', name: 'Test', login, phone: value, password })).status,
+            400,
+        );
+        assert.equal((await send(value)).status, 400);
+        assert.equal((await post({ action: 'recover', destination: value })).status, 400);
+    }
+    for (const value of [
+        'abc@host',
+        'a..b@site.in',
+        'test@-bad.in',
+        'test@host..in',
+        'bad@@site.in',
+        'a@b.c',
+    ]) {
+        assert.ok(!emailInput.test(value));
+        assert.equal(
+            (await post({ action: 'signup', name: 'Test', login: value, phone, password })).status,
+            400,
+        );
+        assert.equal((await send(value)).status, 400);
+        assert.equal((await post({ action: 'recover', destination: value })).status, 400);
+    }
+    assert.equal(sentCodes.size, 0);
     assert.equal((await send(login)).status, 503);
     Object.assign(process.env, {
         TWILIO_ACCOUNT_SID: 'mock',
@@ -114,11 +154,10 @@ async function run() {
     const signup = { action: 'signup', name: 'Test User', login, password, phone };
     assert.equal((await post({ ...signup, login: '', phone: '' })).status, 400);
 
-    const signedUp = await check(signup, true);
+    const signedUp = await check({ ...signup, language: 'hi' }, true);
     const accountState = async () => (await post({ action: 'identity' }, signedUp)).json();
-    assert.equal((await accountState()).locked, true);
-    assert.equal((await post({ action: 'trialDays', days: 0 }, signedUp)).status, 403);
-    await checkTrial();
+    assert.equal((await accountState()).role, 'user');
+    assert.equal((await accountState()).language, 'hi');
     assert.equal((await accountState()).phoneVerified, false);
     assert.equal((await accountState()).emailVerified, false);
     // The remaining recovery cases exercise a previously verified account.
@@ -126,18 +165,6 @@ async function run() {
         'UPDATE erp_accounts SET email_verified=true,phone_verified=true WHERE login=$1',
         [login],
     );
-    async function checkTrial() {
-        const result = await post({ action: 'trial' }, signedUp);
-        assert.equal(result.status, 200);
-        assert.equal((await accountState()).locked, false);
-        assert.equal((await accountState()).trialActive, true);
-        assert.equal(
-            (await pool.query('SELECT plan_tier FROM erp_accounts WHERE login=$1', [login])).rows[0]
-                .plan_tier,
-            0,
-        );
-        assert.equal((await post({ action: 'trial' }, signedUp)).status, 409);
-    }
     await check({ ...signup, login: 'another@mail.example.in', phone: '+91' + phone }, false);
     assert.equal((await post({ ...signup, phone: '123' })).status, 400);
     for (const id of [login, phone, '+91' + phone, 'admin@mail.example.in']) {
@@ -191,7 +218,6 @@ async function run() {
     await check({ ...legacy, code }, true);
     const member = await check({ action: 'signin', login: legacy.phone, password }, true);
     assert.equal((await post({ action: 'users' }, member)).status, 403);
-    assert.equal((await post({ action: 'plans' }, member)).status, 200);
     assert.equal((await (await post({ action: 'identity' }, member)).json()).login, 'old-id');
     const users = await (await post({ action: 'users' }, admin)).json();
     const verified = users.filter((row) => row.phone === fresh.phone);
@@ -255,13 +281,11 @@ async function run() {
     const added = (await manage({ action: 'users' })).find((row) => row.login === add.email);
     assert.equal(added.phone, '9000000000');
     const session = await check({ action: 'signin', login: add.email, password }, true);
-    const assign = { action: 'assignPlan', user: added, tier: 2 };
-    assert.equal((await post(assign, regular)).status, 403);
     assert.equal((await post({ action: 'dashboard' }, regular)).status, 403);
-    assert.equal(await manage(assign), 'saved');
-    const counts = async () =>
-        (await manage({ action: 'dashboard' })).find((row) => row.tier === 2);
-    assert.deepEqual(await counts(), { tier: 2, total: 1, active: 1, deleted: 0 });
+    const counts = () => manage({ action: 'dashboard' });
+    const before = await counts();
+    assert.equal(before.total, (await manage({ action: 'users' })).filter((u) => u.id).length);
+    assert.ok(before.active >= 1);
     const remove = { action: 'delete', user: added };
     assert.equal((await post(remove, regular)).status, 403);
     assert.equal(await manage({ ...remove, user: await manage({ action: 'identity' }) }), 'stale');
@@ -271,47 +295,14 @@ async function run() {
     );
     assert.equal(await manage(remove), 'saved');
     assert.equal(await manage(remove), 'stale');
-    assert.deepEqual(await counts(), { tier: 2, total: 0, active: 0, deleted: 1 });
+    assert.deepEqual(await counts(), {
+        total: before.total - 1,
+        active: before.active - 1,
+        deleted: before.deleted + 1,
+    });
     assert.equal(await (await post({ action: 'identity' }, session)).json(), null);
     await check({ action: 'signin', login: add.email, password }, false);
     assert(!(await manage({ action: 'users' })).some((row) => row.phone === added.phone));
-    const readPlans = { action: 'plans' };
-    assert.equal((await post(readPlans)).status, 403);
-    const catalog = await manage(readPlans);
-    assert.deepEqual(
-        catalog.map((p) => p.monthly),
-        [49, 99, 149],
-    );
-    const update = {
-        action: 'savePlan',
-        plan: { ...catalog[0], monthly: 59, features: ['customers'] },
-    };
-    assert.equal((await post(update, regular)).status, 403);
-    assert.equal(
-        (await post({ ...update, plan: { ...update.plan, monthly: 0 } }, admin)).status,
-        400,
-    );
-    const saved = await manage(update);
-    assert.equal(saved.revision, 1);
-    assert.equal((await post(update, admin)).status, 409);
-    assert.deepEqual((await (await post(readPlans, regular)).json())[0], saved);
-    assert.equal((await manage({ ...update, plan: saved })).revision, 2);
-    const offer = { action: 'requestPlan', tier: 1, price: 99 };
-    const toggle = { action: 'togglePlan', tier: 1, removed: true };
-    assert.equal((await post(toggle, regular)).status, 403);
-    await manage(toggle);
-    assert.equal((await post(offer, regular)).status, 403);
-    const buyer = await (await post({ action: 'identity' }, regular)).json();
-    const activate = { action: 'assignPlan', tier: 1, user: buyer };
-    assert.equal(await manage(activate), 'stale');
-    await manage({ ...toggle, removed: false });
-    assert.equal((await post(offer, regular)).status, 403);
-    assert.equal((await post(activate, regular)).status, 403);
-    assert.equal(await manage(activate), 'saved');
-    assert.equal(await manage(activate), 'stale');
-    assert.equal((await (await post({ action: 'identity' }, regular)).json()).paidActive, true);
-    await manage({ action: 'trialDays', days: 0 });
-    assert.equal((await manage({ action: 'offers' })).days, 0);
     process.env.ERP_CONTACT_MODE = 'manual';
     delete process.env.TWILIO_ACCOUNT_SID;
     const ticket = require('node:crypto').randomUUID();
@@ -339,7 +330,7 @@ async function run() {
     assert.equal(confirmation.status, 'verified');
     assert.equal((await post(poll)).status, 410);
     const registration = { ...signup, login: manual.email, phone: '' };
-    await check({ ...signup, login: '', phone: '1234567890' }, true);
+    await check({ ...signup, login: '', phone: '8123456789' }, true);
     const newAccount = await check(registration, true);
     assert.equal((await (await post({ action: 'identity' }, newAccount)).json()).role, 'user');
     const contactRequest = {
@@ -356,6 +347,20 @@ async function run() {
     );
     assert.equal((await manage(manual)).status, 'confirm');
     assert.equal((await manage({ ...manual, confirm: true })).status, 'verified');
+    const readLanguage = async (cookie) =>
+        (await (await post({ action: 'identity' }, cookie)).json()).language;
+    assert.equal(await readLanguage(newAccount), 'gu');
+    const preference = { action: 'language', language: 'en' };
+    assert.equal((await post(preference)).status, 403);
+    assert.equal((await post({ ...preference, language: 'xx' }, newAccount)).status, 400);
+    assert.equal((await post(preference, newAccount)).status, 200);
+    assert.equal((await post({ action: 'logout' }, newAccount)).status, 200);
+    const again = await check(
+        { action: 'signin', login: registration.login, password: registration.password },
+        true,
+    );
+    assert.equal(await readLanguage(again), 'en');
+    assert.equal(await readLanguage(admin), 'gu');
     console.log('auth integration passed');
 }
 run().finally(() => pool.end());

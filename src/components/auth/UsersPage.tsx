@@ -1,9 +1,8 @@
 'use client';
-import { SearchSelect } from '../common/SearchSelect';
+import { emailPattern, mobilePattern } from '@/lib/contactFormat';
 import { ContactQueue } from './ManualCheck';
 import { useContactCheck } from './ContactCheck';
 import { useEffect, useRef, useState } from 'react';
-import { InvoicePanel, useInvoices } from '../invoice/InvoicePage';
 import {
     FileText,
     Search,
@@ -16,8 +15,7 @@ import {
     Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getPlans, listUsers, saveUser, type DirectoryRow, type ListedUser } from '@/lib/localAuth';
-import type { Plan } from '@/lib/plans';
+import { listUsers, saveUser, type DirectoryRow, type ListedUser } from '@/lib/localAuth';
 import { useLanguage, useTranslation } from '../layout/language';
 type Editor = { action: 'add' } | { action: 'email' | 'password' | 'delete'; user: ListedUser };
 export function UsersPage() {
@@ -27,9 +25,6 @@ export function UsersPage() {
         lang === 'gu' ? gu : lang === 'hi' ? hi : en;
     const { verify, dialog: contactDialog } = useContactCheck();
     const [users, setUsers] = useState<DirectoryRow[]>();
-    const [plans, setPlans] = useState<Plan[]>([]);
-    const invoices = useInvoices();
-    const [invoiceFor, openInvoice] = useState<ListedUser>();
     const [query, setQuery] = useState('');
     const search = query.trim().toLowerCase();
     const matches = users?.filter((row) =>
@@ -54,9 +49,6 @@ export function UsersPage() {
         'एडमिन लॉगिन और सर्वर कनेक्शन जाँचें।',
     );
     useEffect(() => {
-        getPlans()
-            .then(setPlans)
-            .catch(() => fail(storageError));
         function load() {
             listUsers()
                 .then(setUsers)
@@ -87,34 +79,6 @@ export function UsersPage() {
     }
     const emailLabel = l('Email', 'ઈમેલ', 'ईमेल');
     const nameLabel = l('Full name', 'પૂરું નામ', 'पूरा नाम');
-    async function review(user: ListedUser, approve: boolean) {
-        if (user.requestedTier == null || !user.requestedPrice) return;
-        const message = approve
-            ? l(
-                  'Payment verified? Approve one month of access?',
-                  'પેમેન્ટ ચકાસ્યું છે? એક મહિનો મંજૂર કરવો છે?',
-                  'भुगतान जाँच लिया? एक महीने की मंज़ूरी दें?',
-              )
-            : l('Decline this request?', 'વિનંતી નકારવી છે?', 'अनुरोध अस्वीकार करें?');
-        if (!confirm(user.login + ' · ₹' + user.requestedPrice + '\n' + message)) return;
-        setBusy(true);
-        try {
-            const result = await saveUser({
-                action: 'reviewPlan',
-                user,
-                tier: user.requestedTier,
-                price: user.requestedPrice,
-                approve,
-            });
-            setUsers(await listUsers());
-            if (result !== 'saved') throw Error();
-            toast.success(l('Request updated', 'વિનંતી અપડેટ થઈ', 'अनुरोध अपडेट हुआ'));
-        } catch {
-            toast.error(storageError);
-        } finally {
-            setBusy(false);
-        }
-    }
     async function submit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
         if (!editor || busy) return;
@@ -196,14 +160,6 @@ export function UsersPage() {
         <>
             <ContactQueue />
             {contactDialog}
-            {invoiceFor !== undefined && invoices && (
-                <InvoicePanel
-                    key={invoiceFor.id}
-                    user={invoiceFor}
-                    list={invoices}
-                    close={() => openInvoice(undefined)}
-                />
-            )}
             {editor && (
                 <dialog
                     ref={dialog}
@@ -266,7 +222,7 @@ export function UsersPage() {
                                             className="form-control info-style"
                                             name="email"
                                             type="email"
-                                            pattern="[^\s@]+@[^\s@]+\.[^\s@]+"
+                                            pattern={emailPattern.source}
                                             autoComplete="off"
                                             required
                                             maxLength={254}
@@ -287,8 +243,7 @@ export function UsersPage() {
                                             name="phone"
                                             required
                                             type="tel"
-                                            pattern="(\+91)?[6-9][0-9]{9}"
-                                            maxLength={13}
+                                            pattern={mobilePattern.source}
                                             placeholder="9876543210"
                                             autoComplete="off"
                                         />
@@ -415,7 +370,6 @@ export function UsersPage() {
                                 <th>{nameLabel}</th>
                                 <th>{mobileLabel}</th>
                                 <th>{emailLabel}</th>
-                                <th>{t('પ્લાન')}</th>
                                 <th>{t('એક્શન')}</th>
                             </tr>
                         </thead>
@@ -437,125 +391,20 @@ export function UsersPage() {
                                     <td className="text-break" data-label={emailLabel}>
                                         {user.login?.includes('@') ? user.login : '—'}
                                     </td>
-                                    <td data-label={t('પ્લાન')}>
-                                        {user.id !== null && user.managed ? (
-                                            <div>
-                                                {user.paidActive || user.trialActive ? (
-                                                    <small>
-                                                        {user.paidActive
-                                                            ? '₹' +
-                                                              plans.find(
-                                                                  (p) => p.tier === user.tier,
-                                                              )?.monthly
-                                                            : l('Trial', 'ટ્રાયલ', 'ट्रायल')}{' '}
-                                                        ·{' '}
-                                                        {new Date(
-                                                            (user.paidActive
-                                                                ? user.paidUntil
-                                                                : user.trialUntil)!,
-                                                        ).toLocaleDateString('en-IN')}
-                                                    </small>
-                                                ) : user.requestedTier == null ? (
-                                                    l(
-                                                        'No active plan',
-                                                        'પ્લાન ચાલુ નથી',
-                                                        'प्लान सक्रिय नहीं है',
-                                                    )
-                                                ) : null}
-                                                {user.requestedTier != null && (
-                                                    <>
-                                                        <strong className="d-block">
-                                                            ₹{user.requestedPrice} ·{' '}
-                                                            {l('Pending', 'બાકી', 'लंबित')}
-                                                        </strong>
-                                                        <div className="d-flex gap-1 justify-content-center mt-1">
-                                                            <button
-                                                                className="btn"
-                                                                disabled={busy}
-                                                                onClick={() => review(user, true)}
-                                                            >
-                                                                {l('Approve', 'મંજૂર કરો', 'मंज़ूर करें')}
-                                                            </button>
-                                                            <button
-                                                                className="btn secondary"
-                                                                disabled={busy}
-                                                                onClick={() => review(user, false)}
-                                                            >
-                                                                {l(
-                                                                    'Decline',
-                                                                    'નકારો',
-                                                                    'अस्वीकार करें',
-                                                                )}
-                                                            </button>
-                                                        </div>
-                                                    </>
-                                                )}
-                                            </div>
-                                        ) : null}{' '}
-                                        {user.id !== null &&
-                                        (!user.managed ||
-                                            (!user.paidActive && user.requestedTier == null)) ? (
-                                            <SearchSelect
-                                                className="w-auto mx-auto"
-                                                aria-label={t('પ્લાન') + ' ' + user.login}
-                                                value={user.managed ? '' : (user.tier ?? '')}
-                                                disabled={busy || !plans.length}
-                                                onChange={async (event) => {
-                                                    const tier =
-                                                        event.target.value === ''
-                                                            ? null
-                                                            : Number(event.target.value);
-                                                    setBusy(true);
-                                                    try {
-                                                        if (
-                                                            (await saveUser({
-                                                                action: 'assignPlan',
-                                                                user,
-                                                                tier,
-                                                            })) !== 'saved'
-                                                        )
-                                                            throw Error();
-                                                        setUsers(await listUsers());
-                                                        toast.success(
-                                                            l(
-                                                                'Plan updated',
-                                                                'પ્લાન બદલાયો',
-                                                                'प्लान बदल गया',
-                                                            ),
-                                                        );
-                                                    } catch {
-                                                        toast.error(storageError);
-                                                    } finally {
-                                                        setBusy(false);
-                                                    }
-                                                }}
-                                            >
-                                                <option value="" disabled={!!user.managed}>
-                                                    {user.managed
-                                                        ? l(
-                                                              'Activate plan',
-                                                              '\u0aaa\u0acd\u0ab2\u0abe\u0aa8 \u0ab6\u0ab0\u0ac2 \u0a95\u0ab0\u0acb',
-                                                              '\u092a\u094d\u0932\u093e\u0928 \u091a\u0941\u0928\u0947\u0902',
-                                                          )
-                                                        : l('No plan', 'પ્લાન નથી', 'कोई प्लान नहीं')}
-                                                </option>
-                                                {plans.map((p) => (
-                                                    <option key={p.tier} value={p.tier}>
-                                                        ₹{p.monthly}
-                                                    </option>
-                                                ))}
-                                            </SearchSelect>
-                                        ) : null}
-                                    </td>
                                     <td>
                                         {user.id !== null ? (
                                             <div className="d-flex gap-2 justify-content-center">
                                                 <button
                                                     className="btn secondary"
-                                                    disabled={!invoices || busy}
+                                                    disabled={busy}
                                                     title={t('ઇન્વૉઇસ')}
                                                     aria-label={t('ઇન્વૉઇસ') + ' ' + user.login}
-                                                    onClick={() => openInvoice(user)}
+                                                    onClick={() =>
+                                                        location.assign(
+                                                            '/invoices?user=' +
+                                                                encodeURIComponent(user.id),
+                                                        )
+                                                    }
                                                 >
                                                     <FileText size={15} />
                                                 </button>

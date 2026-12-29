@@ -1,3 +1,4 @@
+import { emailPattern, mobilePattern } from '@/lib/contactFormat';
 import { useContactCheck } from './ContactCheck';
 import { useState, type FormEvent } from 'react';
 import { smsAuth } from '@/lib/localAuth';
@@ -39,7 +40,7 @@ export function SmsForm({
                 code: sent ? String(data.get('code')) : undefined,
             });
             if (result === 'sent') setSent(true);
-            else if (result) location.replace(signup ? '/plans' : '/');
+            else if (result) location.replace('/');
             else
                 fail(
                     signup
@@ -120,6 +121,7 @@ export function SmsForm({
                         className="form-control info-style"
                         name="login"
                         type={signup ? 'email' : 'text'}
+                        pattern={signup ? emailPattern.source : undefined}
                         autoComplete="username"
                         required
                         readOnly={sent}
@@ -137,8 +139,7 @@ export function SmsForm({
                     type="tel"
                     autoComplete="tel-national"
                     required
-                    pattern="(\+91)?[6-9][0-9]{9}"
-                    maxLength={13}
+                    pattern={mobilePattern.source}
                 />
             </label>
             {(link || signup || sent) && (

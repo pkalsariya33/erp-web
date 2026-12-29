@@ -1,10 +1,3 @@
-import { useState } from 'react';
-import { toast } from 'sonner';
-import { useTranslation } from '../layout/language';
-import type { Account, Entry } from '@/types/records';
-import { formatMoney } from '@/lib/utils/format';
-import { summarizeEntries } from '@/lib/accounting';
-
 export async function loadLogo() {
     for (const src of ['/veparsutra.svg', '/icon-192.png']) {
         const image = new Image();
@@ -25,6 +18,7 @@ export function startPage(
     title: string,
     detail: string,
     subtitle: string,
+    frame?: { x: number; y: number; width: number; height: number; marginPx: number },
 ) {
     const theme = getComputedStyle(document.documentElement);
     const color = (name: string) => theme.getPropertyValue(name).trim();
@@ -39,6 +33,15 @@ export function startPage(
     c.scale(2, 2);
     c.fillStyle = 'white';
     c.fillRect(0, 0, 840, 1188);
+    if (frame) {
+        // Convert CSS pixels to the drawing coordinates of an A4 sheet.
+        const mm = (frame.marginPx * 25.4) / 96;
+        const x = (840 * mm) / 210;
+        const y = (1188 * mm) / 297;
+        c.translate(x, y);
+        c.scale((840 - 2 * x) / frame.width, (1188 - 2 * y) / frame.height);
+        c.translate(-frame.x, -frame.y);
+    }
     function box(x: number, y: number, w: number, h: number, color = 'white') {
         c.fillStyle = color;
         c.fillRect(x, y, w, h);
@@ -113,110 +116,4 @@ export async function download(
     a.download = filename.replace(/[\\/:*?"<>|]/g, '-') + '.pdf';
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
-}
-
-type Register = { rows: Entry[]; accounts: Account[]; filter: string } & (
-    { closing: number; opening?: never } | { opening: number; closing?: never }
-);
-
-function* registerPages(
-    { rows, accounts, filter, opening, closing }: Register,
-    t: (key: string) => string,
-    logo: HTMLImageElement | null,
-) {
-    const names = new Map(accounts.map((a) => [a.id, a.name]));
-    const { receipts, payments } = summarizeEntries(rows);
-    const perPage = 23;
-    const pages = Math.max(1, Math.ceil(rows.length / perPage));
-    const edges = [30, 139, 232, 383, 589, 681, 810];
-    const labels = ['તારીખ', 'પ્રકાર', 'ખાતું', 'વિગત', 'નંબર', 'રકમ'].map((key) => t(key));
-    const canvas = document.createElement('canvas');
-    const today = new Date().toLocaleDateString('en-GB');
-    for (let page = 0; page < pages; page++) {
-        const { box, text, block, navy, blue, green, c } = startPage(
-            canvas,
-            logo,
-            t(closing === undefined ? 'અહેવાલો' : 'રોજમેળ'),
-            today,
-            page + 1 + ' / ' + pages,
-        );
-        box(30, 91, 780, 65, blue);
-        text(t('વ્યવહાર નોંધપોથી'), 46, 131, 375, 21, true, 'left', navy);
-        text(filter, 794, 130, 350, 16, true, 'right', navy);
-        function row(values: string[], y: number, header = false) {
-            values.forEach((value, i) => {
-                const x = edges[i],
-                    w = edges[i + 1] - x;
-                box(x, y, w, 40, header ? navy : 'white');
-                if (header) text(value, x + 6, y + 26, w - 12, 15, true, 'left', 'white');
-                else if (i === 5) text(value, x + w - 6, y + 26, w - 12, 15, true, 'right');
-                else block(value, x + 6, y + 3, w - 12, 34);
-            });
-        }
-        row(labels, 156, true);
-        const entries = rows.slice(page * perPage, (page + 1) * perPage);
-        entries.forEach((e, i) =>
-            row(
-                [
-                    e.date,
-                    t(e.type === 'receipt' ? 'જમા' : 'ઉપાડ'),
-                    names.get(e.accountId) ?? '—',
-                    e.description,
-                    e.ref || '—',
-                    formatMoney(e.amount),
-                ],
-                196 + i * 40,
-            ),
-        );
-        if (!entries.length) text(t('હજુ કોઈ વ્યવહાર નથી'), 420, 240, 730, 17, false, 'center');
-        if (page === pages - 1) {
-            const y = 196 + Math.max(entries.length, 1) * 40;
-            const amounts =
-                closing === undefined
-                    ? [[t('પ્રારંભિક સિલક'), formatMoney(opening)]]
-                    : [[t('અંતિમ સિલક'), formatMoney(closing)]];
-            [
-                [t('કુલ આવક'), formatMoney(receipts)],
-                [t('કુલ જાવક'), formatMoney(payments)],
-                ...amounts,
-            ].forEach(([label, value], i) => {
-                const x = 30 + i * 260;
-                box(x, y, 260, 58, navy);
-                text(label, x + 10, y + 23, 240, 15, true, 'left', 'white');
-                text(value, x + 10, y + 46, 240, 17, true, 'left', 'white');
-            });
-            c.fillStyle = green;
-            c.fillRect(30, y, 780, 4);
-        }
-        yield canvas;
-    }
-}
-
-export function EntryPdfButton(props: Register) {
-    const t = useTranslation();
-    const [busy, setBusy] = useState(false);
-    async function save() {
-        setBusy(true);
-        try {
-            await download(
-                registerPages(props, t, await loadLogo()),
-                props.closing === undefined
-                    ? 'Report' + (props.filter ? '-' + props.filter : '')
-                    : 'Cash-Book',
-            );
-        } catch {
-            toast.error(t('PDF ડાઉનલોડ નિષ્ફળ'));
-        } finally {
-            setBusy(false);
-        }
-    }
-    return (
-        <button
-            className={props.closing === undefined ? 'btn' : 'btn secondary'}
-            disabled={busy}
-            onClick={save}
-        >
-            {busy ? '…' : t('છાપો / PDF')}
-        </button>
-    );
 }
