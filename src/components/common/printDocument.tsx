@@ -94,16 +94,20 @@ export function startPage(
     c.fillRect(30, 86, 780, 5);
     return { c, box, text, block, navy, blue, ink, green, color };
 }
-export async function download(pages: Iterable<HTMLCanvasElement>, filename: string) {
+export async function download(
+    pages: Iterable<HTMLCanvasElement>,
+    filename: string,
+    canDownload?: () => Promise<boolean>,
+) {
     const { PDFDocument } = await import('pdf-lib');
     const pdf = await PDFDocument.create();
     for (const canvas of pages) {
         const img = await pdf.embedPng(canvas.toDataURL('image/png'));
         pdf.addPage([595.28, 841.89]).drawImage(img, { x: 0, y: 0, width: 595.28, height: 841.89 });
     }
-    const url = URL.createObjectURL(
-        new Blob([new Uint8Array(await pdf.save())], { type: 'application/pdf' }),
-    );
+    const blob = new Blob([new Uint8Array(await pdf.save())], { type: 'application/pdf' });
+    if (canDownload && !(await canDownload())) throw Error('Session changed');
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = filename.replace(/[\\/:*?"<>|]/g, '-') + '.pdf';

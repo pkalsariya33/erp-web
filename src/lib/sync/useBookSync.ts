@@ -48,7 +48,7 @@ export function useBookSync(active: boolean) {
             }
         }
 
-        const events = ['online', 'offline', 'focus', 'khata-sync'];
+        const events = ['online', 'offline', 'focus'];
 
         events.forEach((event) => window.addEventListener(event, run));
 

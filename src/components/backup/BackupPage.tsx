@@ -1,43 +1,15 @@
 'use client';
 
 import { useTranslation } from '@/components/layout/language';
+import { WeeklyBackupPanel } from './WeeklyBackupPanel';
 import { PageHeading } from '@/components/common/PageHeading';
 import { toast } from 'sonner';
 import { db, uid, markPending } from '@/lib/db';
 import { stores } from '@/lib/sync/types';
 import { lastExportKey } from './backupStatus';
 
-export function BackupPage() {
+export function BackupPage({ adminId }: { adminId: string }) {
     const t = useTranslation();
-    const exportData = async () => {
-        const data = {
-            application: 'digital-cashbook',
-            version: 1,
-            backupDate: new Date().toISOString(),
-            stores: {
-                financialYears: await db.financialYears.toArray(),
-                ledgerAccounts: await db.ledgerAccounts.toArray(),
-                cashBookTransactions: await db.cashBookTransactions.toArray(),
-                ledgerTransactions: await db.ledgerTransactions.toArray(),
-                openingBalances: await db.openingBalances.toArray(),
-                settings: await db.settings.where('id').notEqual(lastExportKey).toArray(),
-                auditLogs: await db.auditLogs.toArray(),
-            },
-        };
-        const a = document.createElement('a');
-
-        a.href = URL.createObjectURL(
-            new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
-        );
-        a.download = `khata-backup-${new Date().toISOString().slice(0, 10)}.json`;
-        a.click();
-        URL.revokeObjectURL(a.href);
-        try {
-            await db.settings.put({ id: lastExportKey, value: data.backupDate });
-        } catch {
-            toast.warning(t('બેકઅપ બન્યું, પણ તેની તારીખ સાચવી શકાઈ નથી.'));
-        }
-    };
     const restore = async (f: File) => {
         try {
             const d = JSON.parse(await f.text());
@@ -96,9 +68,6 @@ export function BackupPage() {
     return (
         <>
             <PageHeading title={t('બેકઅપ અને પુનઃસ્થાપન')}>
-                <button className="btn" onClick={exportData}>
-                    {t('JSON બેકઅપ ડાઉનલોડ')}{' '}
-                </button>
                 <label className="btn secondary">
                     {t('JSON પુનઃસ્થાપિત કરો')}{' '}
                     <input
@@ -110,10 +79,8 @@ export function BackupPage() {
                     />
                 </label>
             </PageHeading>
+            <WeeklyBackupPanel adminId={adminId} />
             <div className="panel">
-                <p>
-                    {t('બેકઅપમાં બધા નાણાકીય વર્ષો, ખાતાં, રોજમેળ, ખાતાવહી, સેટિંગ્સ અને ઓડિટ નોંધો શામેલ છે.')}
-                </p>
                 <p className="sub">
                     {t(
                         'પુનઃસ્થાપન પહેલાં JSON નું માળખું અને આવૃત્તિ તપાસાય છે. સમાન IDના રેકોર્ડ બદલાય શકે છે; પુષ્ટિ જરૂરી છે.',

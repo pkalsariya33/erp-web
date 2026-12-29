@@ -1,5 +1,6 @@
 import {
     ContactRound,
+    Layers3,
     Users,
     LayoutDashboard,
     BookOpen,
@@ -9,7 +10,6 @@ import {
     CalendarClock,
     DatabaseBackup,
     ScrollText,
-    Settings as SettingsIcon,
 } from 'lucide-react';
 
 export const menuItems = [
@@ -21,7 +21,7 @@ export const menuItems = [
     { icon: ChartNoAxesCombined, label: 'અહેવાલો', path: '/reports' },
     { icon: CalendarClock, label: 'જૂના નાણાકીય વર્ષ', path: '/previous-records' },
     { icon: ScrollText, label: 'ઓડિટ ઇતિહાસ', path: '/audit-history' },
+    { icon: Layers3, label: '\u0aaa\u0acd\u0ab2\u0abe\u0aa8', path: '/plans' },
     { icon: Users, label: 'યુઝર્સ', path: '/users' },
-    { icon: SettingsIcon, label: 'સેટિંગ્સ', path: '/settings' },
     { icon: DatabaseBackup, label: 'ડેટાબેઝ', path: '/backup' },
 ] as const;

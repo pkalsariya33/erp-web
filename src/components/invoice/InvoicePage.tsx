@@ -1,9 +1,12 @@
 'use client';
+import { useFeature } from '../layout/PlanAccess';
+import { useContactCheck } from '../auth/ContactCheck';
 import { SearchSelect } from '@/components/common/SearchSelect';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Download, FilePlus2, Pencil, Printer, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
+import type { ListedUser } from '@/lib/localAuth';
 import { db, uid, type Customer } from '@/lib/db';
 import { useLanguage } from '../layout/language';
 import {
@@ -21,7 +24,7 @@ import { loadLogo, download } from '../common/printDocument';
 import { draw, pageSize } from './paper';
 
 const prefix = 'invoice:';
-type Saved = { id: string; value: Invoice; customerId?: string };
+type Saved = { id: string; value: Invoice; customerId?: string; userId?: string };
 function useLabel() {
     const lang = useLanguage();
     return (en: string, gu: string, hi: string) => (lang === 'gu' ? gu : lang === 'hi' ? hi : en);
@@ -50,17 +53,23 @@ export function useInvoices() {
 export function InvoicePanel({
     list,
     customer,
+    user,
     close,
 }: {
     list: Saved[];
-    customer: Customer | null;
+    customer?: Customer | null;
+    user?: ListedUser | null;
     close: () => void;
 }) {
     const t = useLabel();
-    const linked = customer && list.find((r) => r.customerId === customer.id);
+    const print = useFeature('print'),
+        tax = useFeature('tax');
+    const matches = (r: Saved) =>
+        customer ? r.customerId === customer.id : user ? r.userId === user.id : true;
+    const linked = (user || customer) && list.find(matches);
     const [selected, select] = useState(linked?.id ?? '');
     const [edit, setEdit] = useState<Saved | undefined>(() =>
-        customer && !linked ? draftInvoice() : undefined,
+        (user || customer) && !linked ? draftInvoice() : undefined,
     );
     const [printing, setPrinting] = useState(false);
     const [logo, setLogo] = useState<HTMLImageElement | null>();
@@ -98,10 +107,8 @@ export function InvoicePanel({
                     Math.max(m, /^\d{1,10}$/.test(r.value.number) ? Number(r.value.number) : 0),
                 0,
             );
-        const value = newInvoice(
-            list.find((r) => r.customerId === customer?.id)?.value ?? list[0]?.value ?? sample,
-            String(n),
-        );
+        const value = newInvoice(linked?.value ?? list[0]?.value ?? sample, String(n));
+        if (!tax) Object.assign(value, { gstin: '', tax: '', percent: '0' });
         if (customer) {
             value.billTo = customer.companyName || customer.name;
             value.party = customer.companyName ? customer.name : '';
@@ -110,8 +117,12 @@ export function InvoicePanel({
             value.buyerPhone = customer.phone;
             value.date = customer.dateTime.slice(0, 10);
             value.items[0].description = customer.product;
+        } else if (user) {
+            value.billTo = user.name;
+            value.buyerEmail = user.login.includes('@') ? user.login : '';
+            value.buyerPhone = user.phone ?? '';
         }
-        return { id: '', customerId: customer?.id, value };
+        return { id: '', customerId: customer?.id, userId: user?.id, value };
     }
     const dialog = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => {
@@ -124,7 +135,7 @@ export function InvoicePanel({
         dialog.current?.querySelector<HTMLElement>('#inv-heading')?.focus({ preventScroll: true });
     }, [edit, current?.id]);
     function cancel() {
-        if (edit && (!customer || selected)) setEdit(undefined);
+        if (edit && (!(user || customer) || selected)) setEdit(undefined);
         else close();
     }
     return (
@@ -149,13 +160,11 @@ export function InvoicePanel({
                             value={current.id}
                             onChange={(e) => choose(e.target.value)}
                         >
-                            {list
-                                .filter((r) => !customer || r.customerId === customer.id)
-                                .map((r) => (
-                                    <option key={r.id} value={r.id}>
-                                        {r.value.number} · {r.value.billTo}
-                                    </option>
-                                ))}
+                            {list.filter(matches).map((r) => (
+                                <option key={r.id} value={r.id}>
+                                    {r.value.number} · {r.value.billTo}
+                                </option>
+                            ))}
                         </SearchSelect>
                         <div className="inv-actions">
                             <button
@@ -169,40 +178,46 @@ export function InvoicePanel({
                                 <Pencil size={16} />
                                 {t('Edit', 'ફેરફાર', 'संपादन')}
                             </button>
-                            <button
-                                className="btn"
-                                disabled={printing || logo === undefined}
-                                onClick={async () => {
-                                    setPrinting(true);
-                                    try {
-                                        await download(
-                                            Array.from(paper.current!.querySelectorAll('canvas')),
-                                            'Invoice-' + d.number,
-                                        );
-                                    } catch {
-                                        toast.error(
-                                            t(
-                                                'PDF download failed',
-                                                'PDF ડાઉનલોડ નિષ્ફળ',
-                                                'PDF डाउनलोड विफल',
-                                            ),
-                                        );
-                                    } finally {
-                                        setPrinting(false);
-                                    }
-                                }}
-                            >
-                                <Download size={16} />
-                                {printing ? '…' : 'PDF'}
-                            </button>
-                            <button
-                                className="btn"
-                                disabled={logo === undefined}
-                                onClick={() => window.print()}
-                            >
-                                <Printer size={16} />
-                                {t('Print', 'પ્રિન્ટ', 'प्रिंट')}
-                            </button>
+                            {print && (
+                                <>
+                                    <button
+                                        className="btn"
+                                        disabled={printing || logo === undefined}
+                                        onClick={async () => {
+                                            setPrinting(true);
+                                            try {
+                                                await download(
+                                                    Array.from(
+                                                        paper.current!.querySelectorAll('canvas'),
+                                                    ),
+                                                    'Invoice-' + d.number,
+                                                );
+                                            } catch {
+                                                toast.error(
+                                                    t(
+                                                        'PDF download failed',
+                                                        'PDF ડાઉનલોડ નિષ્ફળ',
+                                                        'PDF डाउनलोड विफल',
+                                                    ),
+                                                );
+                                            } finally {
+                                                setPrinting(false);
+                                            }
+                                        }}
+                                    >
+                                        <Download size={16} />
+                                        {printing ? '…' : 'PDF'}
+                                    </button>
+                                    <button
+                                        className="btn"
+                                        disabled={logo === undefined}
+                                        onClick={() => window.print()}
+                                    >
+                                        <Printer size={16} />
+                                        {t('Print', 'પ્રિન્ટ', 'प्रिंट')}
+                                    </button>
+                                </>
+                            )}
                             <button
                                 className="btn secondary"
                                 aria-label={t('Close', 'બંધ કરો', 'बंद करें')}
@@ -243,9 +258,12 @@ function Editor({
     done: (saved: Saved) => void;
 }) {
     const t = useLabel();
+    const { verify, dialog: contactDialog } = useContactCheck();
     const [d, set] = useState(initial.value);
     const [error, fail] = useState('');
     const [saving, busy] = useState(false);
+    const tax = useFeature('tax'),
+        payments = useFeature('payments');
     const a = totals(d);
     function field(
         key: Exclude<keyof Invoice, 'items'>,
@@ -253,9 +271,14 @@ function Editor({
         type = 'text',
         required = false,
     ) {
+        if (
+            (!tax && ['gstin', 'tax', 'percent'].includes(key)) ||
+            (!payments && key === 'received')
+        )
+            return null;
         const props = {
             name: key,
-            required,
+            required: required || type === 'email' || type === 'tel',
             value: d[key] ?? '',
             onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
                 set({ ...d, [key]: e.target.value }),
@@ -276,6 +299,7 @@ function Editor({
                     <input
                         {...props}
                         type={type}
+                        pattern={type === 'tel' ? String.raw`(\+91)?[6-9][0-9]{9}` : undefined}
                         min={type === 'number' ? 0 : undefined}
                         step={type === 'number' ? '.01' : undefined}
                         max={
@@ -315,6 +339,9 @@ function Editor({
                 const id = initial.id || prefix + uid();
                 busy(true);
                 try {
+                    if (!(await verify(d.buyerEmail, d.buyerPhone ?? '', true))) return;
+                    if (d.email !== d.buyerEmail && !(await verify(d.email, undefined, true)))
+                        return;
                     const saved = await db.transaction('rw', db.settings, async () => {
                         const rows = (await db.settings
                             .where('id')
@@ -353,6 +380,7 @@ function Editor({
                 }
             }}
         >
+            {contactDialog}
             <header>
                 <h2 id="inv-heading" tabIndex={-1}>
                     {initial.id || initial.value === sample

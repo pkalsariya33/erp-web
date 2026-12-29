@@ -1,3 +1,5 @@
+import { useFeature } from './layout/PlanAccess';
+import { useContactCheck } from './auth/ContactCheck';
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { format } from 'date-fns';
@@ -29,7 +31,7 @@ const fields = [
     ['companyName', 'કંપનીનું નામ', 'text'],
 ] as const;
 
-const requiredFields = new Set(['name', 'phone', 'product', 'dateTime']);
+const requiredFields = new Set(['name', 'phone', 'email', 'product', 'dateTime']);
 
 function blank(): Customer {
     return {
@@ -45,7 +47,9 @@ function blank(): Customer {
 }
 
 export function CustomersPage() {
+    const billing = useFeature('invoices');
     const t = useTranslation();
+    const { verify, dialog } = useContactCheck();
     const [draft, setDraft] = useState(blank);
     const [expanded, expand] = useState(false);
     const invoices = useInvoices();
@@ -63,6 +67,7 @@ export function CustomersPage() {
         try {
             const record = { ...draft, id: draft.id || uid() };
             for (const [key] of fields) record[key] = (record[key] ?? '').trim();
+            if (!(await verify(record.email, record.phone, true))) return;
             await db.customers.put(record);
             expand(false);
             setQuery('');
@@ -87,7 +92,8 @@ export function CustomersPage() {
 
     return (
         <div className="d-grid gap-3" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
-            {invoiceFor !== undefined && invoices && (
+            {dialog}
+            {billing && invoiceFor !== undefined && invoices && (
                 <InvoicePanel
                     key={invoiceFor?.id ?? 'history'}
                     customer={invoiceFor}
@@ -96,7 +102,7 @@ export function CustomersPage() {
                 />
             )}
             <form
-                className="customer-card customer-editor d-print-none"
+                className="users-card customer-editor d-print-none"
                 data-expanded={expanded}
                 onSubmit={(e) => {
                     e.preventDefault();
@@ -115,7 +121,7 @@ export function CustomersPage() {
                         {expanded ? <X size={17} /> : <Plus size={17} />}
                         {expanded ? t('બંધ') : draft.id ? t('ફેરફાર') : t('નવા ગ્રાહક')}
                     </button>
-                    {!!invoices?.length && (
+                    {billing && !!invoices?.length && (
                         <button
                             type="button"
                             className="btn secondary ms-auto"
@@ -149,9 +155,12 @@ export function CustomersPage() {
                                         name={key}
                                         required={requiredFields.has(key)}
                                         pattern={
-                                            requiredFields.has(key) && type !== 'datetime-local'
-                                                ? '.*\\S.*'
-                                                : undefined
+                                            key === 'phone'
+                                                ? String.raw`(\+91)?[6-9][0-9]{9}`
+                                                : requiredFields.has(key) &&
+                                                    type !== 'datetime-local'
+                                                  ? '.*\\S.*'
+                                                  : undefined
                                         }
                                         value={draft[key] ?? ''}
                                         onChange={(e) =>
@@ -180,8 +189,8 @@ export function CustomersPage() {
                     </div>
                 </fieldset>
             </form>
-            <section className="customer-card d-print-none">
-                <div className="customer-bar">
+            <section className="users-card d-print-none">
+                <div className="users-bar">
                     <h2>
                         {t('ગ્રાહક નોંધો')} <small>{matches?.length ?? 0}</small>
                     </h2>
@@ -196,7 +205,7 @@ export function CustomersPage() {
                         />
                     </label>
                 </div>
-                <div className="table-responsive customer-list">
+                <div className="table-responsive users-list">
                     <table className="table align-middle mb-0">
                         <thead>
                             <tr>
@@ -217,18 +226,20 @@ export function CustomersPage() {
                                         </td>
                                     ))}
                                     <td>
-                                        <div className="d-flex gap-2">
-                                            <button
-                                                disabled={busy || !invoices}
-                                                className="btn secondary flex-grow-0"
-                                                title={t('ઇન્વૉઇસ')}
-                                                aria-label={t('ઇન્વૉઇસ')}
-                                                onClick={() => {
-                                                    openInvoice(row);
-                                                }}
-                                            >
-                                                <FileText size={15} />
-                                            </button>
+                                        <div className="d-flex gap-2 justify-content-center">
+                                            {billing && (
+                                                <button
+                                                    disabled={busy || !invoices}
+                                                    className="btn secondary flex-grow-0"
+                                                    title={t('ઇન્વૉઇસ')}
+                                                    aria-label={t('ઇન્વૉઇસ')}
+                                                    onClick={() => {
+                                                        openInvoice(row);
+                                                    }}
+                                                >
+                                                    <FileText size={15} />
+                                                </button>
+                                            )}
                                             <button
                                                 disabled={busy}
                                                 title={t('ફેરફાર')}
@@ -265,7 +276,7 @@ export function CustomersPage() {
                     </table>
                 </div>
                 {matches?.length === 0 && (
-                    <div className="customer-empty">
+                    <div className="users-empty">
                         <UsersRound size={28} />
                         {t(search ? 'કોઈ મેળ મળ્યો નથી' : 'હજુ કોઈ નોંધ નથી')}
                     </div>

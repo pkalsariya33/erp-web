@@ -47,91 +47,111 @@ async function test() {
         );
         browser = await chromium.launch({ channel: 'chrome', headless: true });
 
+        // Exercise the sync client in separate IndexedDB profiles without the admin UI.
+        const ts = require('typescript');
+        const fs = require('node:fs');
+        const compile = (file) =>
+            ts.transpile(fs.readFileSync(file, 'utf8'), {
+                module: ts.ModuleKind.CommonJS,
+                target: ts.ScriptTarget.ES2022,
+            });
         async function open() {
             const page = await browser.newPage();
-
-            page.setDefaultTimeout(22000);
-            page.on('pageerror', (e) => console.log('page error', e.message));
-            page.on('response', (r) => {
-                if (r.status() >= 400) console.log(r.status(), r.url());
+            await page.goto(base + '/dev-worker.js');
+            await page.addScriptTag({ path: require.resolve('dexie') });
+            await page.addScriptTag({
+                content:
+                    'window.types={}; ((exports)=>{' +
+                    compile('src/lib/sync/types.ts') +
+                    '})(types);',
             });
-            page.on('dialog', (d) => d.accept());
-            await page.goto(base + '/settings', { waitUntil: 'domcontentloaded' });
-            await page.locator('[name=key]').fill(key);
-            await page.locator('.sync-settings form button').first().click();
-            await page.getByText('સિંક થયું', { exact: true }).waitFor();
-            await page.waitForFunction(() => !!navigator.serviceWorker.controller);
-
+            await page.evaluate(async () => {
+                const db = new Dexie('sync-test');
+                db.version(1).stores({
+                    ...Object.fromEntries(types.stores.map((name) => [name, 'id'])),
+                    ledgerTransactions: 'id',
+                    syncInfo: 'id',
+                    syncRows: 'key,state',
+                });
+                await db.open();
+                const uid = () => crypto.randomUUID();
+                async function markPending(store, id) {
+                    const key = types.rowKey(store, id);
+                    const old = await db.syncRows.get(key);
+                    await db.syncRows.put({
+                        key,
+                        store,
+                        id,
+                        revision: old?.revision ?? 0,
+                        state: 'pending',
+                        token: uid(),
+                    });
+                }
+                window.fixture = { db, uid, markPending };
+            });
+            await page.addScriptTag({
+                content:
+                    'window.syncClient={}; ((exports,require)=>{' +
+                    compile('src/lib/sync/client.ts') +
+                    "})(syncClient,k=>k==='./types'?types:fixture);",
+            });
+            await page.evaluate((k) => syncClient.connect(k), key);
             return page;
         }
-
-        const a = await open();
-
-        console.log('paired');
-
-        const go = (page, path) => page.locator('a[href="/' + path + '"]').click();
-
-        await go(a, 'accounts');
-        await a.fill('[name=code]', '1');
-        await a.fill('[name=name]', 'Sample');
-        await a.locator('.content form button').click();
-        await a
-            .locator('td')
-            .getByText('Sample', { exact: true })
-            .or(a.locator('td').filter({ hasText: 'Sample' }))
-            .first()
-            .waitFor();
-        await go(a, 'cash-book');
-        await a.context().setOffline(true);
-        await a.reload({ waitUntil: 'domcontentloaded' });
-        await a.selectOption('[name=account]', { index: 1 });
-        await a.fill('[name=amount]', '17.60');
-        await a.fill('input[name=description]', 'Offline receipt');
-        await a.locator('.content form button').first().click();
-
-        const cell = (page, label) => page.locator('.cash-page td').filter({ hasText: label });
-
-        await cell(a, 'Offline receipt').waitFor();
-        await a.reload({ waitUntil: 'domcontentloaded' });
-        await cell(a, 'Offline receipt').waitFor();
-        console.log('offline reload and save passed');
-        await a.context().setOffline(false);
-        await a.getByText('સિંક થયું', { exact: true }).waitFor();
-
-        const b = await open();
-
-        await go(b, 'cash-book');
-        await cell(b, 'Offline receipt').waitFor();
-        console.log('upload and pull passed');
-
-        async function edit(page, label) {
-            await page.locator('.cash-page button.text-action').first().click();
-            assert.ok(
-                await page.inputValue('[name=account]'),
-                'Editing should keep the account selected',
+        const a = await open(),
+            b = await open();
+        const sync = (page) => page.evaluate(() => syncClient.syncBook());
+        const read = (page) =>
+            page.evaluate(
+                async () => (await fixture.db.cashBookTransactions.get('test'))?.description,
             );
-            await page.fill('input[name=description]', label);
-            await page.locator('.content form button').first().click();
-            await cell(page, label).waitFor();
-        }
-
+        const write = (page, description) =>
+            page.evaluate(async (description) => {
+                const { db, markPending } = fixture;
+                const store = 'cashBookTransactions',
+                    id = 'test';
+                await db.transaction('rw', db.tables, async () => {
+                    if (description === null) await db.table(store).delete(id);
+                    else
+                        await db
+                            .table(store)
+                            .put({
+                                id,
+                                description,
+                                amount: 1760,
+                                type: 'receipt',
+                                yearId: 'year',
+                                date: '2026-12-01',
+                                ref: '1',
+                                accountId: 'account',
+                                createdAt: '2026-12-01',
+                                updatedAt: '2026-12-01',
+                            });
+                    await markPending(store, id);
+                });
+            }, description);
         await a.context().setOffline(true);
-        await edit(a, 'From A');
-        await edit(b, 'From B');
-        await wait(1200);
+        await write(a, 'Offline receipt');
+        await assert.rejects(sync(a));
         await a.context().setOffline(false);
-        await go(a, 'settings');
-        await a.locator('.sync-settings summary').first().click();
-        await a.locator('.sync-settings details button.secondary').click();
-        await go(a, 'cash-book');
-        await cell(a, 'From B').waitFor();
-        console.log('conflict and reverse sync passed');
+        await sync(a);
+        await sync(b);
+        assert.equal(await read(b), 'Offline receipt');
+        await write(a, 'From A');
+        await write(b, 'From B');
+        await sync(b);
+        await sync(a);
+        await a.evaluate(async () => {
+            const row = await fixture.db.syncRows.where('state').equals('conflict').first();
+            await syncClient.resolveConflict(row, false);
+        });
+        assert.equal(await read(a), 'From B');
         await a.context().setOffline(true);
-        await a.locator('.cash-page .danger-text').first().click();
-        await cell(a, 'From B').waitFor({ state: 'detached' });
+        await write(a, null);
         await a.context().setOffline(false);
-        await cell(b, 'From B').waitFor({ state: 'detached' });
-
+        await sync(a);
+        await sync(b);
+        assert.equal(await read(b), undefined);
         const result = await client.query(
             'SELECT value FROM ' + schema + ".khata_records WHERE store='cashBookTransactions'",
         );

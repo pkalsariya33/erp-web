@@ -6,10 +6,7 @@ const config: NextConfig = {
     devIndicators: false,
     serverExternalPackages: ['@netlify/database'],
     async redirects() {
-        return [
-            { source: '/user-tracking', destination: '/users', permanent: false },
-            { source: '/invoice', destination: '/customers', permanent: false },
-        ];
+        return [{ source: '/user-tracking', destination: '/users', permanent: false }];
     },
     async rewrites() {
         return {
@@ -19,7 +16,7 @@ const config: NextConfig = {
                     : [],
             afterFiles: [
                 {
-                    source: '/:section(invoice|customers|users|cash-book|ledger|accounts|reports|previous-records|backup|audit-history|settings|login|signin|signup|forgot-password|verify-otp)',
+                    source: '/:section(customers|plans|users|cash-book|ledger|accounts|reports|previous-records|backup|audit-history|login|signin|signup|forgot-password|verify-otp)',
                     destination: '/',
                 },
             ],

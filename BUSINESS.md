@@ -4,7 +4,7 @@
 
 1. Export a JSON backup before importing or changing a live book.
 2. Open **Users** on the server you plan to keep. Create the first Admin with the server's existing `SYNC_KEY` from `.env.local` and a new password of at least 12 characters. Keep the setup key private. Before the first Admin exists, the local app allows access without a login.
-3. Add individual users from **Users**. Admin manages users, settings, backups and the business profile. Accountant can enter transactions. Viewer can read and print reports and documents. The manual cash book and account editor are unavailable to Viewer.
+3. Add individual users from **Users**. Admin manages users, backups and the business profile. Accountant can enter transactions. Viewer can read and print reports and documents. The manual cash book and account editor are unavailable to Viewer.
 4. Complete **Business profile**, **Parties**, **Inventory** and **Bank accounts**. Prices and unit costs are entered before GST. Enter a WhatsApp number with its country code. A ten-digit number uses India's 91 prefix.
 5. Select **Sales → Tax invoice** and choose the party, items, quantity, place of supply, tax type and payment method. Review the GST type after choosing the first item. Save to open the printable copy. **PDF + WhatsApp** downloads the file and opens the party's chat. Attach the PDF and confirm the recipient before sending.
 
@@ -23,4 +23,4 @@ The Next.js server must be reachable to check login status. Sessions expire in e
 
 Business records live in the browser's IndexedDB. Site permissions do not protect this local database from someone with direct browser or device access. Use trusted devices and separate OS/browser profiles. Sign out after use. User login alone does not transfer a book to a second browser.
 
-For shared data, an Admin must connect each browser to the same PostgreSQL book in Settings. Sync includes business records, including contact and bank details. Use HTTPS for remote access. Check sync before switching devices. JSON exports include business data and should be kept private.
+Only previously paired browsers with valid sessions can sync through the app. Sync includes business records, including contact and bank details. Use HTTPS for remote access. Check sync before switching devices. JSON exports include business data and should be kept private.

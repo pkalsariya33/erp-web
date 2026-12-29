@@ -1,11 +1,20 @@
 'use client';
+import { useContactCheck } from './ContactCheck';
 import { useEffect, useState, type ReactNode } from 'react';
 import { SmsForm } from './SmsForm';
 import { Eye, EyeOff, ArrowRight } from 'lucide-react';
-import { hasAdmin, registeredLogin, setupAdmin, signIn, signUp } from '@/lib/localAuth';
+import {
+    contactMode,
+    hasAdmin,
+    registeredLogin,
+    setupAdmin,
+    signIn,
+    signUp,
+} from '@/lib/localAuth';
 import { useLanguage } from '../layout/language';
 import { Brand } from '../layout/Brand';
 import { navigateClientSide } from '@/lib/utils/navigation';
+import Link from 'next/link';
 
 export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boolean }) {
     const [registered, remember] = useState<string | null>();
@@ -13,11 +22,13 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
     const l = (en: string, gu: string, hi: string) =>
         language === 'gu' ? gu : language === 'hi' ? hi : en;
     const [setup, setSetup] = useState(false);
+    const [smsAvailable, setSmsAvailable] = useState(false);
     const [otp, setOtp] = useState(false);
     const [show, reveal] = useState(false);
     const [error, fail] = useState('');
     const [notice, setNotice] = useState(false);
     const [busy, setBusy] = useState(false);
+    const { verify, dialog } = useContactCheck();
     const creating = setup || signup;
     const signInTitle = l('Sign In', 'સાઇન ઇન', 'साइन इन');
     const signUpTitle = l('Sign Up', 'સાઇન અપ', 'साइन अप');
@@ -35,14 +46,15 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
     useEffect(() => {
         let active = true;
         function refresh() {
-            Promise.all([hasAdmin(), registeredLogin()])
-                .then(([configured, login]) => {
+            Promise.all([hasAdmin(), registeredLogin(), contactMode()])
+                .then(([configured, login, mode]) => {
                     if (!active) return;
                     setSetup(
                         !configured &&
                             location.pathname === '/login' &&
                             new URLSearchParams(location.search).get('setup') === 'admin',
                     );
+                    setSmsAvailable(mode.sms);
                     remember(login);
                 })
                 .catch(() => {
@@ -71,14 +83,32 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
         setBusy(true);
         try {
             if (creating) {
-                const ok = signup
-                    ? await signUp(login, String(data.get('phone')), password)
-                    : await setupAdmin(
-                          login,
-                          password,
-                          String(data.get('code')).trim(),
-                          data.has('import'),
-                      );
+                const phone = String(data.get('phone'));
+                if (signup && !login && !phone) {
+                    fail(
+                        l(
+                            'Enter an email or mobile number.',
+                            'ઈમેલ અથવા મોબાઇલ નંબર દાખલ કરો.',
+                            'ईमेल या मोबाइल नंबर दर्ज करें।',
+                        ),
+                    );
+                    return;
+                }
+                let ok: boolean;
+                if (signup) {
+                    ok = await signUp(String(data.get('name')), login, phone, password);
+                } else {
+                    const proofs = await verify(login, phone, false, setup);
+                    if (!proofs) return;
+                    ok = await setupAdmin(
+                        login,
+                        password,
+                        String(data.get('code')).trim(),
+                        data.has('import'),
+                        phone,
+                        proofs,
+                    );
+                }
                 if (!ok) {
                     if (await hasAdmin()) {
                         setSetup(false);
@@ -93,7 +123,10 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                     return;
                 }
 
-                if (signup) remember(login);
+                if (signup) {
+                    location.replace('/plans');
+                    return;
+                }
                 setNotice(true);
                 setSetup(false);
                 reveal(false);
@@ -140,13 +173,13 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
     };
     return (
         <main className="auth-wrap local-login d-grid min-vh-100">
-            {signup && <div className="login-language">{picker}</div>}
+            {dialog}
             <section className="auth-card">
                 <div className="login-brand">
                     <Brand withTagline />
                 </div>
                 <h1>{title}</h1>
-                {!setup && (
+                {!setup && !signup && smsAvailable && (
                     <div className="login-roles my-3">
                         <button
                             type="button"
@@ -166,7 +199,19 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                         </button>
                     </div>
                 )}
-                {otp && !setup ? (
+                {signup && (
+                    <>
+                        <div className="d-flex mb-3">{picker}</div>
+                        <p className="small text-secondary">
+                            {l(
+                                'Enter an email, a mobile number, or both.',
+                                'ઈમેલ અથવા મોબાઇલ નંબર અથવા બંને દાખલ કરો.',
+                                'ईमेल या मोबाइल नंबर या दोनों दर्ज करें।',
+                            )}
+                        </p>
+                    </>
+                )}
+                {otp && !setup && !signup ? (
                     <SmsForm
                         key={String(signup)}
                         signup={signup}
@@ -176,32 +221,45 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                     />
                 ) : (
                     <form key={setup ? 'setup' : signup ? 'signup' : 'signin'} onSubmit={submit}>
+                        {signup && (
+                            <label>
+                                {l('Full name', 'પૂરું નામ', 'पूरा नाम')}
+                                <input
+                                    className="form-control info-style"
+                                    name="name"
+                                    autoComplete="name"
+                                    required
+                                    pattern=".*\S.*"
+                                    maxLength={200}
+                                />
+                            </label>
+                        )}
                         <label>
-                            {setup
-                                ? l('Admin email or ID', 'એડમિન ઈમેલ અથવા ID', 'एडमिन ईमेल या आईडी')
-                                : signup
-                                  ? l('Email', 'ઈમેલ', 'ईमेल')
-                                  : l(
-                                        'Email, ID or mobile number',
-                                        'ઈમેલ, ID અથવા મોબાઇલ નંબર',
-                                        'ईमेल, आईडी या मोबाइल नंबर',
-                                    )}
+                            {creating
+                                ? l('Email', 'ઈમેલ', 'ईमेल')
+                                : l(
+                                      'Email, ID or mobile number',
+                                      'ઈમેલ, ID અથવા મોબાઇલ નંબર',
+                                      'ईमेल, आईडी या मोबाइल नंबर',
+                                  )}
                             <input
                                 name="login"
-                                type={signup ? 'email' : 'text'}
+                                type={creating ? 'email' : 'text'}
                                 autoCapitalize="none"
                                 spellCheck={false}
                                 defaultValue={creating ? '' : (registered ?? '')}
                                 className="form-control info-style"
                                 autoComplete="username"
-                                required
+                                required={!signup}
                                 pattern={
-                                    signup ? String.raw`[^\s@]+@[^\s@]+\.[^\s@]+` : String.raw`\S+`
+                                    creating
+                                        ? String.raw`[^\s@]+@[^\s@]+\.[^\s@]+`
+                                        : String.raw`\S+`
                                 }
                                 maxLength={254}
                             />
                         </label>
-                        {signup && (
+                        {creating && (
                             <label>
                                 {l('Mobile number', 'મોબાઇલ નંબર', 'मोबाइल नंबर')}
                                 <input
@@ -211,7 +269,7 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                                     autoComplete="tel"
                                     placeholder="9876543210"
                                     pattern="(\+91)?[0-9]{10}"
-                                    required
+                                    required={!signup}
                                     maxLength={13}
                                 />
                             </label>
@@ -285,6 +343,13 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                                     </label>
                                 )}
                             </>
+                        )}
+                        {!creating && (
+                            <div className="d-flex justify-content-end">
+                                <Link className="small text-end" href="/forgot-password">
+                                    {l('Forgot password?', 'પાસવર્ડ ભૂલી ગયા?', 'पासवर्ड भूल गए?')}
+                                </Link>
+                            </div>
                         )}
                         {error && (
                             <div role="alert" className="text-danger">

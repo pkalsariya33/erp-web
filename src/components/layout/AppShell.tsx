@@ -1,35 +1,36 @@
 'use client';
 import { SearchSelect } from '@/components/common/SearchSelect';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Brand, brandName, tagline } from './Brand';
 import { menuItems } from './menu';
 import { LanguageContext, translator, type Language } from './language';
 import { navigateClientSide } from '@/lib/utils/navigation';
 import { initialize } from '@/lib/db';
 
+import { useWeeklyBackup } from '../backup/weeklyBackup';
+import { PlansPage } from '../PlansPage';
 import { AppContent } from '@/components/AppContent';
 import { useBookSync } from '@/lib/sync/useBookSync';
 
+import { ForgotPasswordPage } from '../auth/ForgotPasswordPage';
 import { LoginPage } from '../auth/LoginPage';
 import { currentIdentity, signOut, type Identity } from '@/lib/localAuth';
-import { LogOut, LayoutGrid, X } from 'lucide-react';
-const userRoutes = ['/', '/customers', '/cash-book', '/backup'];
-const sidebarRoutes = ['/', '/customers', '/settings', '/backup', '/users'];
+import { LogOut } from 'lucide-react';
+import { PlanAccess } from './PlanAccess';
+function userRoute(account: Identity, path: string) {
+    const f = account.features ?? [];
+    return (
+        path === '/' ||
+        path === '/plans' ||
+        (path === '/customers' && (f.includes('customers') || f.includes('invoices'))) ||
+        (path === '/cash-book' && f.includes('cashbook'))
+    );
+}
+const sidebarRoutes = ['/', '/customers', '/cash-book', '/plans', '/backup', '/users'];
 const authPaths = ['/login', '/signin', '/signup', '/forgot-password', '/verify-otp'];
 export function AppShell() {
-    const sheet = useRef<HTMLDialogElement>(null);
-    useEffect(() => {
-        const desktop = matchMedia('(min-width: 992px)');
-        const close = () => sheet.current?.close();
-        desktop.addEventListener('change', close);
-        window.addEventListener('popstate', close);
-        return () => {
-            desktop.removeEventListener('change', close);
-            window.removeEventListener('popstate', close);
-        };
-    }, []);
-    const [language, setLanguage] = useState<Language>('en');
+    const [language, setLanguage] = useState<Language>('gu');
     const t = translator(language);
     useEffect(() => {
         document.documentElement.lang = language;
@@ -38,7 +39,7 @@ export function AppShell() {
     useEffect(() => {
         try {
             const saved = localStorage.getItem('rojmel.language');
-            if (saved === 'gu' || saved === 'hi') setLanguage(saved);
+            if (saved === 'gu' || saved === 'hi' || saved === 'en') setLanguage(saved);
         } catch {
             // Keep the default when browser storage is disabled.
         }
@@ -48,6 +49,7 @@ export function AppShell() {
     const [startupError, setStartupError] = useState('');
     const [identity, setIdentity] = useState<Identity | null>(null);
     const admin = identity?.role === 'admin';
+    useWeeklyBackup(startup === 'ready' && admin ? identity.id : undefined);
     useBookSync(startup === 'ready' && admin);
     const startDatabase = () => {
         setStartup('loading');
@@ -58,14 +60,17 @@ export function AppShell() {
                 checkingSession = false;
                 if (account) {
                     await initialize(account.role === 'user' ? account.id : undefined);
-                    if (
+                    if (account.locked) {
+                        history.replaceState({}, '', '/plans');
+                        setRoute('/plans');
+                    } else if (
                         authPaths.includes(location.pathname) ||
-                        (account.role === 'user' && !userRoutes.includes(location.pathname))
+                        (account.role === 'user' && !userRoute(account, location.pathname))
                     ) {
                         history.replaceState({}, '', '/');
                         setRoute('/');
                     }
-                } else if (!['/login', '/signin', '/signup'].includes(location.pathname)) {
+                } else if (!account && !authPaths.includes(location.pathname)) {
                     history.replaceState({}, '', '/login');
                     setRoute('/login');
                 }
@@ -98,7 +103,13 @@ export function AppShell() {
         if (!identity) return;
         const verify = async () => {
             try {
-                if ((await currentIdentity())?.id === identity.id) return;
+                const next = await currentIdentity();
+                if (next?.id === identity.id) {
+                    if (next.locked !== identity.locked) {
+                        location.replace(next.locked ? '/plans' : '/');
+                    } else if (JSON.stringify(next) !== JSON.stringify(identity)) setIdentity(next);
+                    return;
+                }
             } catch {}
             location.replace('/login');
         };
@@ -134,7 +145,7 @@ export function AppShell() {
         );
     const languagePicker = (
         <SearchSelect
-            className="info-style form-select language-select w-auto"
+            className={`info-style form-select language-select ${route === '/signup' ? 'w-100' : 'w-auto'}`}
             aria-label={t('ભાષા')}
             value={language}
             onChange={(event) => {
@@ -161,22 +172,42 @@ export function AppShell() {
     if (!identity)
         return (
             <LanguageContext.Provider value={language}>
-                <LoginPage signup={route === '/signup'} picker={languagePicker} />
+                {route === '/forgot-password' || route === '/verify-otp' ? (
+                    <ForgotPasswordPage />
+                ) : (
+                    <LoginPage signup={route === '/signup'} picker={languagePicker} />
+                )}
             </LanguageContext.Provider>
         );
-    const visibleMenu = menuItems.filter(
-        ({ path }) => sidebarRoutes.includes(path) && (admin || userRoutes.includes(path)),
+    const logout = language === 'gu' ? 'સાઇન આઉટ' : language === 'hi' ? 'साइन आउट' : 'Sign out';
+    if (identity.locked)
+        return (
+            <LanguageContext.Provider value={language}>
+                <main className="signup-plans">
+                    <div>
+                        <header className="d-flex align-items-center justify-content-between mb-4">
+                            <div className="d-flex align-items-center gap-2">
+                                <Brand />
+                            </div>
+                            <button className="btn secondary" onClick={() => signOut(identity)}>
+                                <LogOut size={16} /> {logout}
+                            </button>
+                        </header>
+                        <PlansPage identity={identity} />
+                    </div>
+                </main>
+            </LanguageContext.Provider>
+        );
+    const visibleMenu = menuItems.filter(({ path }) =>
+        admin ? sidebarRoutes.includes(path) : userRoute(identity, path),
     );
     const activeRoute =
-        (!admin && !userRoutes.includes(route)) || authPaths.includes(route) ? '/' : route;
-    const tabs = admin ? ['/', '/customers', '/cash-book', '/users'] : userRoutes;
-    const more = language === 'gu' ? 'વધુ' : language === 'hi' ? 'और' : 'More';
+        (!admin && !userRoute(identity, route)) || authPaths.includes(route) ? '/' : route;
     const go = (path: string) => {
-        sheet.current?.close();
         navigateClientSide(path);
         window.scrollTo({ top: 0, behavior: 'instant' });
     };
-    const logout = language === 'gu' ? 'સાઇન આઉટ' : language === 'hi' ? 'साइन आउट' : 'Sign out';
+
     return (
         <LanguageContext.Provider value={language}>
             <div className="shell min-vh-100 w-100" lang={language}>
@@ -202,88 +233,24 @@ export function AppShell() {
                         ))}
                     </nav>
                     <nav className="app-tabs d-lg-none">
-                        {menuItems
-                            .filter((item) => tabs.includes(item.path))
-                            .map(({ path, icon: Icon, label }) => (
-                                <a
-                                    key={path}
-                                    href={path}
-                                    aria-current={activeRoute === path ? 'page' : undefined}
-                                    onClick={(event) => {
-                                        event.preventDefault();
-                                        go(path);
-                                    }}
-                                >
-                                    <Icon size={21} />
-                                    {t(
-                                        path === '/'
-                                            ? 'હોમ'
-                                            : path === '/customers'
-                                              ? 'ગ્રાહકો'
-                                              : label,
-                                    )}
-                                </a>
-                            ))}
-                        {admin && (
-                            <button
-                                type="button"
-                                aria-haspopup="dialog"
-                                data-active={!tabs.includes(activeRoute)}
-                                onClick={() => sheet.current?.showModal()}
+                        {visibleMenu.map(({ path, icon: Icon, label }) => (
+                            <a
+                                key={path}
+                                href={path}
+                                aria-current={activeRoute === path ? 'page' : undefined}
+                                onClick={(event) => {
+                                    event.preventDefault();
+                                    go(path);
+                                }}
                             >
-                                <LayoutGrid size={21} />
-                                {more}
-                            </button>
-                        )}
+                                <Icon size={21} />
+                                {admin && path === '/customers'
+                                    ? { gu: 'ગ્રાહકો', hi: 'ग्राहक', en: 'Customers' }[language]
+                                    : t(label)}
+                            </a>
+                        ))}
                     </nav>
                 </aside>
-                {admin && (
-                    <dialog
-                        ref={sheet}
-                        className="app-menu"
-                        aria-label={more}
-                        onClick={(e) => {
-                            if (e.target === e.currentTarget) sheet.current?.close();
-                        }}
-                    >
-                        <section>
-                            <header>
-                                <strong>{more}</strong>
-                                <button
-                                    type="button"
-                                    aria-label={
-                                        language === 'gu'
-                                            ? 'બંધ કરો'
-                                            : language === 'hi'
-                                              ? 'बंद करें'
-                                              : 'Close'
-                                    }
-                                    onClick={() => sheet.current?.close()}
-                                >
-                                    <X size={20} />
-                                </button>
-                            </header>
-                            <nav>
-                                {menuItems
-                                    .filter((item) => !tabs.includes(item.path))
-                                    .map(({ path, icon: Icon, label }) => (
-                                        <a
-                                            key={path}
-                                            href={path}
-                                            aria-current={activeRoute === path ? 'page' : undefined}
-                                            onClick={(event) => {
-                                                event.preventDefault();
-                                                go(path);
-                                            }}
-                                        >
-                                            <Icon size={20} />
-                                            {t(label)}
-                                        </a>
-                                    ))}
-                            </nav>
-                        </section>
-                    </dialog>
-                )}
                 <main className="main flex-fill">
                     <header className="top account-top">
                         <div className="mobile-logo d-lg-none">
@@ -292,6 +259,7 @@ export function AppShell() {
                         <div className="top-title">
                             <b className="d-none d-lg-block">{tagline[language]}</b>
                         </div>
+                        {activeRoute === '/' && languagePicker}
                         <span className="login-name">{identity.name}</span>
                         <button
                             type="button"
@@ -305,7 +273,9 @@ export function AppShell() {
                         </button>
                     </header>
                     <section className="content w-100 mx-auto">
-                        <AppContent route={activeRoute} />
+                        <PlanAccess.Provider value={admin ? undefined : (identity.features ?? [])}>
+                            <AppContent route={activeRoute} identity={identity} />
+                        </PlanAccess.Provider>
                     </section>
                 </main>
             </div>

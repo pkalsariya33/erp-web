@@ -107,7 +107,7 @@ export function UserActivity({
                         onChange={(e) => setSearch(e.target.value)}
                     />
 
-                    <div className="d-flex gap-2 flex-wrap">
+                    <div className="d-flex gap-2 flex-wrap justify-content-center">
                         <span className="tag">
                             {countLabel} · {sessions.filter((s) => s.startsHere).length}
                         </span>

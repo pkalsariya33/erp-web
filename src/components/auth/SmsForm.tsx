@@ -1,4 +1,5 @@
-﻿import { useState, type FormEvent } from 'react';
+import { useContactCheck } from './ContactCheck';
+import { useState, type FormEvent } from 'react';
 import { smsAuth } from '@/lib/localAuth';
 
 export function SmsForm({
@@ -12,6 +13,7 @@ export function SmsForm({
     busy: boolean;
     setBusy: (value: boolean) => void;
 }) {
+    const { verify, dialog } = useContactCheck();
     const [pendingPhone, setPendingPhone] = useState('');
     const link = !!pendingPhone;
     const [sent, setSent] = useState(false);
@@ -23,15 +25,21 @@ export function SmsForm({
         setBusy(true);
         fail('');
         try {
+            const proofs = signup
+                ? await verify(String(data.get('login')), String(data.get('phone')))
+                : undefined;
+            if (signup && !proofs) return;
             const result = await smsAuth({
+                ...proofs,
                 action,
+                name: signup ? String(data.get('name')) : undefined,
                 phone: String(data.get('phone')),
                 login: data.has('login') ? String(data.get('login')) : undefined,
                 password: String(data.get('password') || '') || undefined,
                 code: sent ? String(data.get('code')) : undefined,
             });
             if (result === 'sent') setSent(true);
-            else if (result) location.replace('/');
+            else if (result) location.replace(signup ? '/plans' : '/');
             else
                 fail(
                     signup
@@ -88,6 +96,21 @@ export function SmsForm({
     };
     return (
         <form key={action} onSubmit={submit}>
+            {dialog}
+            {signup && (
+                <label>
+                    {l('Full name', 'પૂરું નામ', 'पूरा नाम')}
+                    <input
+                        className="form-control info-style"
+                        name="name"
+                        autoComplete="name"
+                        required
+                        pattern=".*\S.*"
+                        maxLength={200}
+                        readOnly={sent}
+                    />
+                </label>
+            )}
             {(signup || link) && (
                 <label>
                     {signup
@@ -114,7 +137,7 @@ export function SmsForm({
                     type="tel"
                     autoComplete="tel-national"
                     required
-                    pattern="(\+91)?[0-9]{10}"
+                    pattern="(\+91)?[6-9][0-9]{9}"
                     maxLength={13}
                 />
             </label>

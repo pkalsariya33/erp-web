@@ -41,7 +41,7 @@ npm run dev
 | જમા, ઉપાડ, સિલક અને નાણાકીય વર્ષ | `lib/accounting.ts` |
 | રકમનું ફૉર્મેટ | `lib/utils/format.ts` |
 
-બાકીનાં પેજ `components/backup`, `financial-years`, `audit-history`, `settings` અને `auth` ફોલ્ડરમાં છે.
+બાકીનાં પેજ `components/backup`, `financial-years`, `audit-history` અને `auth` ફોલ્ડરમાં છે.
 
 ## ડિઝાઇન બદલવી
 

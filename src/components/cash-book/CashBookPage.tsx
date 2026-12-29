@@ -1,4 +1,5 @@
 'use client';
+import { useFeature } from '../layout/PlanAccess';
 
 import { EntryPdfButton } from '../common/printDocument';
 import { useTranslation } from '@/components/layout/language';
@@ -25,6 +26,7 @@ export function CashBookPage({
     opening: number;
 }) {
     const t = useTranslation();
+    const print = useFeature('print');
     const [type, setType] = useState<'receipt' | 'payment'>('receipt');
     const [editing, setEditing] = useState<Entry | undefined>();
     const [search, setSearch] = useState('');
@@ -132,12 +134,14 @@ export function CashBookPage({
                 <b>
                     {t('સિલક:')} {formatMoney(closing)}
                 </b>
-                <EntryPdfButton
-                    rows={filtered}
-                    accounts={accounts}
-                    filter={search}
-                    closing={closing}
-                />
+                {print && (
+                    <EntryPdfButton
+                        rows={filtered}
+                        accounts={accounts}
+                        filter={search}
+                        closing={closing}
+                    />
+                )}
             </div>
         </>
     );

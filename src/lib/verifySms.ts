@@ -1,11 +1,27 @@
 ﻿import type { Pool } from 'pg';
 
-export async function verifySms(pool: Pool, mobile: string, code?: string) {
+export async function verifySms(
+    pool: Pool,
+    destination: string,
+    code?: string,
+    channel: 'sms' | 'email' = 'sms',
+    purpose: 'login' | 'reset' | 'contacts' | 'customer' = 'login',
+) {
     const {
         TWILIO_ACCOUNT_SID: account,
         TWILIO_AUTH_TOKEN: token,
-        TWILIO_VERIFY_SERVICE_SID: service,
+        TWILIO_VERIFY_SERVICE_SID: loginService,
     } = process.env;
+    const services = {
+        login: loginService,
+        reset: process.env.TWILIO_RESET_SERVICE_SID,
+        contacts: process.env.TWILIO_CONTACT_SERVICE_SID,
+        customer: process.env.TWILIO_CUSTOMER_SERVICE_SID,
+    };
+    const service = services[purpose];
+    if (Object.values(services).filter((v) => v === service).length > 1) return 503;
+    const to = channel === 'email' ? destination : '+91' + destination;
+    const mobile = purpose + ':' + to;
     if (!account || !token || !service) return 503;
     // Persistent quotas shared by all serverless instances. Bound total SMS costs too.
     for (const [bucket, seconds, limit] of code
@@ -38,15 +54,15 @@ export async function verifySms(pool: Pool, mobile: string, code?: string) {
                     Authorization: 'Basic ' + Buffer.from(account + ':' + token).toString('base64'),
                 },
                 body: new URLSearchParams({
-                    To: '+91' + mobile,
-                    ...(code ? { Code: code } : { Channel: 'sms' }),
+                    To: to,
+                    ...(code ? { Code: code } : { Channel: channel }),
                 }),
             },
         );
         if (response.status === 429) return 429;
         if (!response.ok) return code && [400, 404].includes(response.status) ? 401 : 503;
         const data = await response.json();
-        if (data.to !== '+91' + mobile || data.status !== (code ? 'approved' : 'pending'))
+        if (data.to !== to || data.status !== (code ? 'approved' : 'pending'))
             return code ? 401 : 503;
         return 200;
     } catch {

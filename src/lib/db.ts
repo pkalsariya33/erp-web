@@ -71,13 +71,6 @@ export async function markPending(store: Store, id: string) {
     });
 }
 
-export async function saveDepartment(value: string) {
-    await db.transaction('rw', db.settings, db.syncRows, async () => {
-        await db.settings.put({ id: 'department', value });
-        await markPending('settings', 'department');
-    });
-}
-
 export const uid = () =>
     globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 let initializationTask: Promise<void> | undefined;
