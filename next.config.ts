@@ -16,7 +16,7 @@ const config: NextConfig = {
                     : [],
             afterFiles: [
                 {
-                    source: '/:section(customers|invoices|users|backup|login|signin|signup|forgot-password|verify-otp)',
+                    source: '/:section(customers|invoices|users|settings|backup|login|signin|signup|forgot-password|verify-otp)',
                     destination: '/',
                 },
             ],

@@ -8,21 +8,21 @@ import { LanguageContext, translator, type Language } from './language';
 import { navigateClientSide } from '@/lib/utils/navigation';
 import { initialize } from '@/lib/db';
 
-import { useWeeklyBackup } from '../backup/weeklyBackup';
 import { AppContent } from '@/components/AppContent';
 import { useBookSync } from '@/lib/sync/useBookSync';
 
 import { ForgotPasswordPage } from '../auth/ForgotPasswordPage';
 import { LoginPage } from '../auth/LoginPage';
 import { currentIdentity, signOut, type Identity } from '@/lib/localAuth';
-import { LogOut } from 'lucide-react';
-const userRoutes = ['/', '/customers', '/invoices', '/backup'];
-const sidebarRoutes = [...userRoutes, '/users'];
+import { SettingsPage, settingsTitle, usePreferences } from './SettingsPage';
+import { LogOut, Settings } from 'lucide-react';
+const userRoutes = ['/', '/customers', '/invoices', '/backup', '/settings'];
+const adminRoutes = ['/', '/users', '/backup', '/settings'];
+const routesFor = (role: Identity['role']) => (role === 'admin' ? adminRoutes : userRoutes);
 const authPaths = ['/login', '/signin', '/signup', '/forgot-password', '/verify-otp'];
 export function AppShell() {
     const [identity, setIdentity] = useState<Identity | null>(null);
-    const [signupLanguage, setSignupLanguage] = useState<Language>('gu');
-    const language = identity?.language ?? signupLanguage;
+    const { language, setSignupLanguage } = usePreferences(identity);
     const t = translator(language);
     useEffect(() => {
         document.documentElement.lang = language;
@@ -32,7 +32,6 @@ export function AppShell() {
     const [startup, setStartup] = useState<'loading' | 'ready' | 'error'>('loading');
     const [startupError, setStartupError] = useState('');
     const admin = identity?.role === 'admin';
-    useWeeklyBackup(startup === 'ready' && admin ? identity.id : undefined);
     useBookSync(startup === 'ready' && admin);
     const startDatabase = () => {
         setStartup('loading');
@@ -43,10 +42,7 @@ export function AppShell() {
                 checkingSession = false;
                 if (account) {
                     await initialize(account.role === 'user' ? account.id : undefined);
-                    if (
-                        authPaths.includes(location.pathname) ||
-                        (account.role === 'user' && !userRoutes.includes(location.pathname))
-                    ) {
+                    if (!routesFor(account.role).includes(location.pathname)) {
                         history.replaceState({}, '', '/');
                         setRoute('/');
                     }
@@ -151,11 +147,9 @@ export function AppShell() {
             </LanguageContext.Provider>
         );
     const logout = language === 'gu' ? 'સાઇન આઉટ' : language === 'hi' ? 'साइन आउट' : 'Sign out';
-    const visibleMenu = menuItems.filter(({ path }) =>
-        admin ? sidebarRoutes.includes(path) : userRoutes.includes(path),
-    );
-    const activeRoute =
-        (!admin && !userRoutes.includes(route)) || authPaths.includes(route) ? '/' : route;
+    const routes = routesFor(identity.role);
+    const visibleMenu = menuItems.filter(({ path }) => routes.includes(path));
+    const activeRoute = routes.includes(route) ? route : '/';
     const go = (path: string) => {
         navigateClientSide(path);
         window.scrollTo({ top: 0, behavior: 'instant' });
@@ -197,9 +191,7 @@ export function AppShell() {
                                 }}
                             >
                                 <Icon size={21} />
-                                {admin && path === '/customers'
-                                    ? { gu: 'ગ્રાહકો', hi: 'ग्राहक', en: 'Customers' }[language]
-                                    : t(label)}
+                                {t(label)}
                             </a>
                         ))}
                     </nav>
@@ -215,6 +207,15 @@ export function AppShell() {
                         <span className="login-name">{identity.name}</span>
                         <button
                             type="button"
+                            className="btn secondary settings-button"
+                            title={settingsTitle[language]}
+                            aria-label={settingsTitle[language]}
+                            onClick={() => go('/settings')}
+                        >
+                            <Settings size={18} />
+                        </button>
+                        <button
+                            type="button"
                             aria-label={logout}
                             title={logout}
                             className="btn secondary logout-btn"
@@ -224,7 +225,14 @@ export function AppShell() {
                         </button>
                     </header>
                     <section className="content w-100 mx-auto">
-                        <AppContent route={activeRoute} identity={identity} />
+                        {activeRoute === '/settings' ? (
+                            <SettingsPage
+                                identity={identity}
+                                onSave={(prefs) => setIdentity({ ...identity, ...prefs })}
+                            />
+                        ) : (
+                            <AppContent route={activeRoute} identity={identity} />
+                        )}
                     </section>
                 </main>
             </div>

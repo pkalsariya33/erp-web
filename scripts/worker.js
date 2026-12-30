@@ -26,7 +26,7 @@ self.addEventListener('fetch', (event) => {
 
     const navigation =
         request.mode === 'navigate' &&
-        /^\/(customers|invoices|users|backup|login|signin|signup|forgot-password|verify-otp)?\/?$/.test(
+        /^\/(customers|invoices|users|backup|settings|login|signin|signup|forgot-password|verify-otp)?\/?$/.test(
             url.pathname,
         );
     const path = navigation ? '/' : url.pathname;

@@ -13,7 +13,7 @@ export const viewport: Viewport = { themeColor: '#ffffff', viewportFit: 'cover' 
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
     return (
-        <html lang="gu">
+        <html lang="en">
             <head>
                 <link rel="preconnect" href="https://fonts.googleapis.com" />
                 <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />

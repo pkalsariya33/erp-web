@@ -1,4 +1,5 @@
 import { emailPattern, mobilePattern } from '@/lib/contactFormat';
+import { SignupFields } from './SignupFields';
 import { useContactCheck } from './ContactCheck';
 import { useState, type FormEvent } from 'react';
 import { smsAuth } from '@/lib/localAuth';
@@ -14,7 +15,7 @@ export function SmsForm({
     busy: boolean;
     setBusy: (value: boolean) => void;
 }) {
-    const { verify, dialog } = useContactCheck();
+    const { verifySignup, dialog } = useContactCheck();
     const [pendingPhone, setPendingPhone] = useState('');
     const link = !!pendingPhone;
     const [sent, setSent] = useState(false);
@@ -26,9 +27,7 @@ export function SmsForm({
         setBusy(true);
         fail('');
         try {
-            const proofs = signup
-                ? await verify(String(data.get('login')), String(data.get('phone')))
-                : undefined;
+            const proofs = signup ? await verifySignup(String(data.get('phone'))) : undefined;
             if (signup && !proofs) return;
             const result = await smsAuth({
                 ...proofs,
@@ -98,20 +97,7 @@ export function SmsForm({
     return (
         <form key={action} onSubmit={submit}>
             {dialog}
-            {signup && (
-                <label>
-                    {l('Full name', 'પૂરું નામ', 'पूरा नाम')}
-                    <input
-                        className="form-control info-style"
-                        name="name"
-                        autoComplete="name"
-                        required
-                        pattern=".*\S.*"
-                        maxLength={200}
-                        readOnly={sent}
-                    />
-                </label>
-            )}
+            {signup && <SignupFields />}
             {(signup || link) && (
                 <label>
                     {signup

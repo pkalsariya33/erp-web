@@ -1,7 +1,14 @@
 import { verifySms } from '@/lib/verifySms';
-import { emailPattern, mobilePattern } from '@/lib/contactFormat';
+import { validEmail, validLogin, mobilePattern } from '@/lib/contactFormat';
 import { NextRequest, NextResponse } from 'next/server';
-import { pbkdf2, randomBytes, randomUUID, createHash, timingSafeEqual } from 'node:crypto';
+import {
+    pbkdf2,
+    randomBytes,
+    randomUUID,
+    randomInt,
+    createHash,
+    timingSafeEqual,
+} from 'node:crypto';
 import { promisify } from 'node:util';
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
@@ -24,7 +31,12 @@ CREATE TABLE IF NOT EXISTS erp_contact_requests(
 CREATE INDEX IF NOT EXISTS erp_contact_requests_expiry ON erp_contact_requests(expires);
 CREATE TABLE IF NOT EXISTS erp_contact_checks (digest text PRIMARY KEY, expires timestamptz NOT NULL);
 CREATE INDEX IF NOT EXISTS erp_contact_expiry ON erp_contact_checks(expires);
-ALTER TABLE erp_accounts ADD COLUMN IF NOT EXISTS language text NOT NULL DEFAULT 'gu' CHECK (language IN ('gu','hi','en'));
+ALTER TABLE erp_accounts ADD COLUMN IF NOT EXISTS language text NOT NULL DEFAULT 'en' CHECK (language IN ('gu','hi','en'));
+ALTER TABLE erp_accounts ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE erp_accounts ALTER COLUMN created_at SET DEFAULT now();
+ALTER TABLE erp_accounts ALTER COLUMN language SET DEFAULT 'en';
+ALTER TABLE erp_accounts ADD COLUMN IF NOT EXISTS dark_mode boolean NOT NULL DEFAULT false;
+ALTER TABLE erp_accounts ADD COLUMN IF NOT EXISTS font text NOT NULL DEFAULT 'inter' CHECK (font IN ('inter','system','arial','georgia'));
 ALTER TABLE erp_accounts ADD COLUMN IF NOT EXISTS phone_verified boolean NOT NULL DEFAULT false;
 ALTER TABLE erp_accounts ADD COLUMN IF NOT EXISTS password_enabled boolean NOT NULL DEFAULT true;
 CREATE TABLE IF NOT EXISTS erp_user_stats(singleton boolean PRIMARY KEY CHECK(singleton), deleted integer NOT NULL DEFAULT 0);
@@ -51,11 +63,7 @@ const password = z.string().min(8).max(128);
 const email = login.regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/);
 const mobile = (value: string) => value.replace(/^\+91(?=[0-9]{10}$)/, '');
 const realPhone = z.string().trim().regex(mobilePattern).transform(mobile);
-const realEmail = login
-    .regex(emailPattern)
-    .refine(
-        (v) => !/(?:@|\.)(?:example\.(?:com|net|org)|invalid|test|localhost|example)$/i.test(v),
-    );
+const realEmail = login.refine(validEmail);
 const proof = z.string().length(44);
 const proofs = { emailProof: proof, phoneProof: proof };
 const encoded = z.string().regex(/^[A-Za-z0-9+/]{43}=$/);
@@ -86,6 +94,7 @@ const schema = z.discriminatedUnion('action', [
     }),
     z.object({
         action: z.literal('contactOtp'),
+        signup: z.boolean().optional(),
         destination: z.union([realEmail, realPhone]),
         customer: z.boolean(),
         code,
@@ -99,6 +108,12 @@ const schema = z.discriminatedUnion('action', [
     z.object({ action: z.literal('status') }),
     z.object({ action: z.literal('registration') }),
     z.object({ action: z.literal('identity') }),
+    z.object({
+        action: z.literal('preferences'),
+        language,
+        darkMode: z.boolean(),
+        font: z.enum(['inter', 'system', 'arial', 'georgia']),
+    }),
     z.object({ action: z.literal('language'), language }),
     z.object({ action: z.literal('logout') }),
     z.object({ action: z.literal('dashboard') }),
@@ -117,16 +132,17 @@ const schema = z.discriminatedUnion('action', [
     }),
     z.object({
         action: z.literal('signin'),
-        login,
+        login: login.refine(validLogin),
         password: z.string().max(128),
     }),
     z.object({
         action: z.literal('otpSignup'),
-        language: language.default('gu'),
+        language: language.default('en'),
         name,
         login: realEmail,
         phone: realPhone,
-        ...proofs,
+        emailProof: proof.or(z.literal('')),
+        phoneProof: proof,
         password: password.optional(),
     }),
     z.object({
@@ -144,10 +160,12 @@ const schema = z.discriminatedUnion('action', [
     }),
     z.object({
         action: z.literal('signup'),
-        language: language.default('gu'),
+        language: language.default('en'),
         name,
-        login: realEmail.or(z.literal('')).default(''),
-        phone: realPhone.or(z.literal('')).default(''),
+        login: realEmail,
+        phone: realPhone,
+        emailProof: proof.or(z.literal('')),
+        phoneProof: proof.or(z.literal('')),
         password,
     }),
     z.object({
@@ -164,6 +182,18 @@ const schema = z.discriminatedUnion('action', [
 ]);
 const attempts = new Map<string, number>();
 let until = 0;
+const demoCodes = new Map<string, { code: string; expires: number }>();
+function localSignupDemo(req: NextRequest) {
+    const local = ['localhost', '127.0.0.1', '[::1]'];
+    return (
+        process.env.NODE_ENV === 'development' &&
+        process.env.ERP_DEMO_SIGNUP_OTP === '1' &&
+        !process.env.TWILIO_CONTACT_SERVICE_SID &&
+        local.includes(req.nextUrl.hostname) &&
+        !!process.env.DATABASE_URL &&
+        local.includes(new URL(process.env.DATABASE_URL).hostname)
+    );
+}
 export async function POST(req: NextRequest) {
     const fail = (status: number) => new Response(null, { status });
     const reply = (data: unknown) =>
@@ -213,17 +243,26 @@ export async function POST(req: NextRequest) {
             maxAge: 34560000,
         });
     }
-    const contactKey = (destination: string, token: string, setup = false) =>
-        hash(JSON.stringify([digest, destination, token, setup]));
+    const demo = localSignupDemo(req);
+    const contactKey = (destination: string, token: string, setup: boolean | 'signup' = false) =>
+        hash(
+            JSON.stringify([
+                digest,
+                destination,
+                token,
+                setup === 'signup' && demo ? 'local-demo' : setup,
+            ]),
+        );
     async function consume(
         email: string,
         emailProof: string,
         phone?: string,
         phoneProof?: string,
-        setup = false,
+        setup: boolean | 'signup' = false,
     ) {
-        const keys = [contactKey(email, emailProof, setup)];
+        const keys = emailProof ? [contactKey(email, emailProof, setup)] : [];
         if (phone && phoneProof) keys.push(contactKey(phone, phoneProof, setup));
+        if (!keys.length) return false;
         const result = await pool.query(
             'DELETE FROM erp_contact_checks WHERE digest=ANY($1::text[]) AND expires>now()',
             [keys],
@@ -325,12 +364,13 @@ export async function POST(req: NextRequest) {
             verifier: string;
             salt: string;
             phone: string | null;
+            phone_verified: boolean;
+            email_verified: boolean;
             password_enabled: boolean;
         };
         let a: Account | undefined;
         if (signup) {
-            const signupLogin = b.login || b.phone;
-            if (!signupLogin) return fail(400);
+            const signupLogin = b.login;
             if (
                 req.cookies.has(cookie) &&
                 (
@@ -351,10 +391,7 @@ export async function POST(req: NextRequest) {
                     ).rowCount
                 )
                     return reply(false);
-                if (
-                    b.action === 'otpSignup' &&
-                    !(await consume(b.login, b.emailProof, b.phone, b.phoneProof))
-                )
+                if (!(await consume(b.login, b.emailProof, b.phone, b.phoneProof, 'signup')))
                     return fail(401);
             }
             const salt = random();
@@ -366,7 +403,7 @@ export async function POST(req: NextRequest) {
                 await db.query('SELECT pg_advisory_xact_lock(718321)');
                 const created = await db.query(
                     `INSERT INTO erp_accounts(id,login,name,role,salt,verifier,phone,phone_verified,password_enabled,email_verified,language)
-                     SELECT $1,$2,$8,'user',$3,$4,$5,$6,$7,$6,$9
+                     SELECT $1,$2,$8,'user',$3,$4,$5,$6,$7,$10,$9
                      WHERE NOT EXISTS (SELECT 1 FROM erp_accounts WHERE login IN ($5, '+91' || $5::text))
                      ON CONFLICT DO NOTHING RETURNING *`,
                     [
@@ -374,11 +411,12 @@ export async function POST(req: NextRequest) {
                         signupLogin,
                         salt,
                         verifier,
-                        b.phone || null,
-                        b.action === 'otpSignup',
+                        b.phone,
+                        !!b.phoneProof,
                         !!b.password,
                         b.name,
                         b.language,
+                        !!b.emailProof,
                     ],
                 );
                 await db.query('COMMIT');
@@ -435,6 +473,10 @@ export async function POST(req: NextRequest) {
                 !timingSafeEqual(check, Buffer.from(a.verifier, 'base64'))
             )
                 return reply(false);
+            if (a.role === 'user' && (a.email_verified || a.phone_verified)) {
+                if (b.login.includes('@') && !a.email_verified) return reply(false);
+                if (mobilePattern.test(b.login) && !a.phone_verified) return reply(false);
+            }
             if (b.action === 'linkPhone') {
                 if (a.role !== 'user' || (a.phone && a.phone !== b.phone)) return reply(false);
                 const response = await sms(b.phone, b.code);
@@ -469,7 +511,8 @@ export async function POST(req: NextRequest) {
         if (!inserted.rowCount) return reply(false);
         attempts.delete(bucket);
         const r = reply(true);
-        if (a.role === 'user') rememberUser(r, a.login);
+        if (a.role === 'user')
+            rememberUser(r, !a.email_verified && a.phone_verified && a.phone ? a.phone : a.login);
         r.cookies.set(cookie, token, {
             httpOnly: true,
             secure,
@@ -481,7 +524,7 @@ export async function POST(req: NextRequest) {
     }
     const identity = (
         await pool.query(
-            `SELECT a.id,a.login,a.name,a.role,a.language,a.phone,a.phone_verified AS "phoneVerified",a.email_verified AS "emailVerified"
+            `SELECT a.id,a.login,a.name,a.role,a.language,a.dark_mode AS "darkMode",a.font,a.phone,a.phone_verified AS "phoneVerified",a.email_verified AS "emailVerified"
              FROM erp_accounts a JOIN erp_sessions s ON s.account=a.id WHERE s.digest=$1 AND s.ended>now()`,
             [digest],
         )
@@ -489,6 +532,16 @@ export async function POST(req: NextRequest) {
     const ownVerifiedContact = (value: string) =>
         (identity?.emailVerified && value === identity.login) ||
         (identity?.phoneVerified && value === identity.phone);
+    if (b.action === 'preferences') {
+        if (!identity) return fail(403);
+        await pool.query('UPDATE erp_accounts SET language=$1,dark_mode=$2,font=$3 WHERE id=$4', [
+            b.language,
+            b.darkMode,
+            b.font,
+            identity.id,
+        ]);
+        return reply(true);
+    }
     if (b.action === 'language') {
         if (!identity) return fail(403);
         await pool.query('UPDATE erp_accounts SET language=$1 WHERE id=$2', [
@@ -610,6 +663,7 @@ export async function POST(req: NextRequest) {
         );
     }
     if (b.action === 'contactOtp') {
+        if (b.signup && b.customer) return fail(400);
         if (b.customer && !identity) return fail(403);
         if (b.customer && ownVerifiedContact(b.destination)) return reply('verified');
         const known = b.customer
@@ -627,20 +681,41 @@ export async function POST(req: NextRequest) {
         )
             return reply('verified');
         if (b.lookup) return reply('needed');
-        const status = await verifySms(
-            pool,
-            b.destination,
-            b.code,
-            b.destination.includes('@') ? 'email' : 'sms',
-            b.customer ? 'customer' : 'contacts',
-        );
-        if (status !== 200) return fail(status);
-        if (!b.code) return reply('sent');
+        if (b.signup && demo) {
+            const key = hash(JSON.stringify([digest, b.destination]));
+            const now = Date.now();
+            if (!b.code) {
+                for (const [id, entry] of demoCodes) if (entry.expires <= now) demoCodes.delete(id);
+                if (demoCodes.size >= 500 && !demoCodes.has(key)) return fail(429);
+                const code = String(randomInt(100000, 1000000));
+                demoCodes.set(key, { code, expires: now + 300000 });
+                return NextResponse.json(
+                    { demoCode: code },
+                    { headers: { 'Cache-Control': 'no-store' } },
+                );
+            }
+            const entry = demoCodes.get(key);
+            if (!entry || entry.expires <= now || entry.code !== b.code) return fail(401);
+            demoCodes.delete(key);
+        } else {
+            const status = await verifySms(
+                pool,
+                b.destination,
+                b.code,
+                b.destination.includes('@') ? 'email' : 'sms',
+                b.customer ? 'customer' : 'contacts',
+            );
+            if (status !== 200) return fail(status);
+            if (!b.code) return reply('sent');
+        }
         const token = random();
         await pool.query('DELETE FROM erp_contact_checks WHERE expires<=now()');
         await pool.query(
             "INSERT INTO erp_contact_checks(digest,expires) VALUES($1,now()+$2::int*interval '1 minute') ON CONFLICT(digest) DO UPDATE SET expires=excluded.expires",
-            [known ?? contactKey(b.destination, token), known ? 43200 : 10],
+            [
+                known ?? contactKey(b.destination, token, b.signup ? 'signup' : false),
+                known ? 43200 : 10,
+            ],
         );
         return reply(known ? 'verified' : token);
     }
@@ -673,7 +748,9 @@ FROM erp_accounts a WHERE a.role='user'`);
     }
     if (b.action === 'users') {
         const directory = await pool.query(`
-            SELECT a.id,a.name,a.login,a.role,coalesce(a.phone,s.phone) AS phone,
+            SELECT a.id,a.name,a.login,a.role,
+                   to_char(a.created_at AT TIME ZONE 'Asia/Kolkata','HH24:MI:SS') AS "createdTime",
+                   to_char(a.created_at AT TIME ZONE 'Asia/Kolkata','YYYY-MM-DD') AS "createdDate",coalesce(a.phone,s.phone) AS phone,
                    s.requested_at AS "requestedAt",s.verified_at AS "verifiedAt"
             FROM (SELECT * FROM erp_accounts WHERE role='user') a
             FULL JOIN erp_sms_activity s ON s.phone=a.phone

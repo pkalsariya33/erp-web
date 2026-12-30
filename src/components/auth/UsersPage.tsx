@@ -28,7 +28,9 @@ export function UsersPage() {
     const [query, setQuery] = useState('');
     const search = query.trim().toLowerCase();
     const matches = users?.filter((row) =>
-        [row.name, row.login, row.phone].some((value) => value?.toLowerCase().includes(search)),
+        [row.name, row.login, row.phone, row.createdDate].some((value) =>
+            value?.toLowerCase().includes(search),
+        ),
     );
     const mobileLabel = l('Mobile number', 'મોબાઇલ નંબર', 'मोबाइल नंबर');
     const [editor, setEditor] = useState<Editor>();
@@ -79,6 +81,7 @@ export function UsersPage() {
     }
     const emailLabel = l('Email', 'ઈમેલ', 'ईमेल');
     const nameLabel = l('Full name', 'પૂરું નામ', 'पूरा नाम');
+    const registeredLabel = l('Signed up (IST)', 'નોંધણી (IST)', 'पंजीकरण (IST)');
     async function submit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
         if (!editor || busy) return;
@@ -370,6 +373,7 @@ export function UsersPage() {
                                 <th>{nameLabel}</th>
                                 <th>{mobileLabel}</th>
                                 <th>{emailLabel}</th>
+                                <th>{registeredLabel}</th>
                                 <th>{t('એક્શન')}</th>
                             </tr>
                         </thead>
@@ -390,6 +394,17 @@ export function UsersPage() {
                                     </td>
                                     <td className="text-break" data-label={emailLabel}>
                                         {user.login?.includes('@') ? user.login : '—'}
+                                    </td>
+                                    <td data-label={registeredLabel}>
+                                        {user.createdDate ? (
+                                            <time className="text-nowrap">
+                                                {user.createdDate}
+                                                <br />
+                                                {user.createdTime}
+                                            </time>
+                                        ) : (
+                                            '—'
+                                        )}
                                     </td>
                                     <td>
                                         {user.id !== null ? (

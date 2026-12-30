@@ -1,7 +1,11 @@
 import type { Language } from '@/components/layout/language';
 export type Role = 'admin' | 'user';
-export type Identity = {
-    language?: Language;
+export type Preferences = {
+    language: Language;
+    darkMode: boolean;
+    font: 'inter' | 'system' | 'arial' | 'georgia';
+};
+export type Identity = Preferences & {
     phone?: string | null;
     role: Role;
     login: string;
@@ -36,6 +40,8 @@ export const registeredLogin = () => request<string | null>({ action: 'registrat
 export const currentIdentity = () => request<Identity | null>({ action: 'identity' });
 export const signIn = (login: string, password: string) =>
     request<boolean>({ action: 'signin', login, password });
+export const savePreferences = (preferences: Preferences) =>
+    request<boolean>({ ...preferences, action: 'preferences' });
 export const saveLanguage = (language: Language) =>
     request<boolean>({ action: 'language', language });
 export const signUp = (
@@ -44,12 +50,18 @@ export const signUp = (
     phone: string,
     password: string,
     language: Language,
-) => request<boolean>({ action: 'signup', name, login, phone, password, language });
+    proofs: ContactProofs,
+) => request<boolean>({ action: 'signup', name, login, phone, password, language, ...proofs });
 export const saveUser = (change: UserChange) => request<string>(change);
 export type ListedUser = Identity & { phone: string | null };
 export type DirectoryRow = (
     ListedUser | { id: null; name: null; login: null; phone: string; role: null }
-) & { requestedAt: string | null; verifiedAt: string | null };
+) & {
+    createdTime: string | null;
+    createdDate: string | null;
+    requestedAt: string | null;
+    verifiedAt: string | null;
+};
 export const listUsers = () => request<DirectoryRow[]>({ action: 'users' });
 export function setupAdmin(
     login: string,
@@ -93,8 +105,21 @@ export type UserCounts = { total: number; active: number; deleted: number };
 export const dashboardCounts = () => request<UserCounts>({ action: 'dashboard' });
 
 export type ContactProofs = { emailProof: string; phoneProof: string };
-export const contactOtp = (destination: string, customer: boolean, code?: string, lookup = false) =>
-    request<string>({ action: 'contactOtp', destination, customer, code, lookup });
+export const contactOtp = (
+    destination: string,
+    customer: boolean,
+    code?: string,
+    lookup = false,
+    signup = false,
+) =>
+    request<string | { demoCode: string }>({
+        action: 'contactOtp',
+        destination,
+        customer,
+        code,
+        lookup,
+        signup,
+    });
 
 export const contactMode = () =>
     request<{ manual: boolean; customerManual: boolean; sms: boolean; reset: boolean }>({

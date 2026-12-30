@@ -2,7 +2,7 @@
 import { createContext, useContext } from 'react';
 
 export type Language = 'gu' | 'hi' | 'en';
-export const LanguageContext = createContext<Language>('gu');
+export const LanguageContext = createContext<Language>('en');
 
 export function useLanguage() {
     return useContext(LanguageContext);

@@ -1,5 +1,6 @@
 'use client';
-import { emailPattern, mobilePattern } from '@/lib/contactFormat';
+import { emailPattern, mobilePattern, validEmail, validLogin } from '@/lib/contactFormat';
+import { SignupFields } from './SignupFields';
 import { useContactCheck } from './ContactCheck';
 import { useEffect, useState, type ReactNode } from 'react';
 import { SmsForm } from './SmsForm';
@@ -29,7 +30,7 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
     const [error, fail] = useState('');
     const [notice, setNotice] = useState(false);
     const [busy, setBusy] = useState(false);
-    const { verify, dialog } = useContactCheck();
+    const { verify, verifySignup, dialog } = useContactCheck();
     const creating = setup || signup;
     const signInTitle = l('Sign In', 'સાઇન ઇન', 'साइन इन');
     const signUpTitle = l('Sign Up', 'સાઇન અપ', 'साइन अप');
@@ -77,6 +78,33 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
             password = String(data.get('password'));
         fail('');
         setNotice(false);
+        const phone = String(data.get('phone') ?? '').trim();
+        if (creating ? !validEmail(login) : !validLogin(login)) {
+            fail(
+                creating
+                    ? l(
+                          'Enter a valid email address.',
+                          'સાચું ઈમેલ સરનામું દાખલ કરો.',
+                          'सही ईमेल पता दर्ज करें।',
+                      )
+                    : l(
+                          'Enter a valid email, mobile number or account ID.',
+                          'સાચું ઈમેલ, મોબાઇલ નંબર અથવા ખાતાનું ID દાખલ કરો.',
+                          'सही ईमेल, मोबाइल नंबर या खाता आईडी दर्ज करें।',
+                      ),
+            );
+            return;
+        }
+        if (creating && !mobilePattern.test(phone)) {
+            fail(
+                l(
+                    'Enter a valid Indian mobile number.',
+                    'સાચો ભારતીય મોબાઇલ નંબર દાખલ કરો.',
+                    'सही भारतीय मोबाइल नंबर दर्ज करें।',
+                ),
+            );
+            return;
+        }
         if (setup && password !== data.get('confirm')) {
             fail(l('Passwords do not match.', 'પાસવર્ડ સરખા નથી.', 'पासवर्ड मेल नहीं खाते।'));
             return;
@@ -84,23 +112,21 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
         setBusy(true);
         try {
             if (creating) {
-                const phone = String(data.get('phone'));
-                if (signup && !login && !phone) {
-                    fail(
-                        l(
-                            'Enter an email or mobile number.',
-                            'ઈમેલ અથવા મોબાઇલ નંબર દાખલ કરો.',
-                            'ईमेल या मोबाइल नंबर दर्ज करें।',
-                        ),
-                    );
-                    return;
-                }
+                const proofs = signup
+                    ? await verifySignup(data.get('otpChannel') === 'email' ? login : phone)
+                    : await verify(login, phone, false, setup);
+                if (!proofs) return;
                 let ok: boolean;
                 if (signup) {
-                    ok = await signUp(String(data.get('name')), login, phone, password, language);
+                    ok = await signUp(
+                        String(data.get('name')),
+                        login,
+                        phone,
+                        password,
+                        language,
+                        proofs,
+                    );
                 } else {
-                    const proofs = await verify(login, phone, false, setup);
-                    if (!proofs) return;
                     ok = await setupAdmin(
                         login,
                         password,
@@ -139,12 +165,32 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
             } else
                 fail(
                     l(
-                        'Incorrect ID or password.',
-                        'ID અથવા પાસવર્ડ ખોટો છે.',
-                        'आईडी या पासवर्ड गलत है।',
+                        'Check your email, mobile number or ID and your password.',
+                        'ઈમેલ, મોબાઇલ નંબર કે ID અને પાસવર્ડ તપાસો.',
+                        'ईमेल, मोबाइल नंबर या आईडी और पासवर्ड जाँचें।',
                     ),
                 );
         } catch (e) {
+            if (signup && e instanceof Error && e.message === '503') {
+                fail(
+                    l(
+                        'OTP delivery is unavailable. Try another channel or contact support.',
+                        'OTP મોકલી શકાતો નથી. બીજો વિકલ્પ પસંદ કરો અથવા સપોર્ટનો સંપર્ક કરો.',
+                        'OTP नहीं भेज सके। दूसरा विकल्प चुनें या सहायता लें।',
+                    ),
+                );
+                return;
+            }
+            if (e instanceof Error && e.message === '401') {
+                fail(
+                    l(
+                        'Request a new OTP and try again.',
+                        'નવો OTP મેળવીને ફરી પ્રયાસ કરો.',
+                        'नया OTP लेकर फिर कोशिश करें।',
+                    ),
+                );
+                return;
+            }
             if (e instanceof Error && e.message === '409') {
                 location.replace('/signin');
                 return;
@@ -203,9 +249,9 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                 {signup && (
                     <p className="small text-secondary">
                         {l(
-                            'Enter an email, a mobile number, or both.',
-                            'ઈમેલ અથવા મોબાઇલ નંબર અથવા બંને દાખલ કરો.',
-                            'ईमेल या मोबाइल नंबर या दोनों दर्ज करें।',
+                            'Choose where to receive your OTP. Use that email or mobile number to sign in.',
+                            'OTP ક્યાં મેળવવો છે તે પસંદ કરો. સાઇન ઇન માટે એ જ ઈમેલ કે મોબાઇલ નંબર વાપરો.',
+                            'OTP कहाँ पाना है, चुनें। साइन इन के लिए उसी ईमेल या मोबाइल नंबर का उपयोग करें।',
                         )}
                     </p>
                 )}
@@ -219,19 +265,7 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                     />
                 ) : (
                     <form key={setup ? 'setup' : signup ? 'signup' : 'signin'} onSubmit={submit}>
-                        {signup && (
-                            <label>
-                                {l('Full name', 'પૂરું નામ', 'पूरा नाम')}
-                                <input
-                                    className="form-control info-style"
-                                    name="name"
-                                    autoComplete="name"
-                                    required
-                                    pattern=".*\S.*"
-                                    maxLength={200}
-                                />
-                            </label>
-                        )}
+                        {signup && <SignupFields />}
                         <label>
                             {creating
                                 ? l('Email', 'ઈમેલ', 'ईमेल')
@@ -248,7 +282,7 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                                 defaultValue={creating ? '' : (registered ?? '')}
                                 className="form-control info-style"
                                 autoComplete="username"
-                                required={!signup}
+                                required
                                 pattern={creating ? emailPattern.source : String.raw`\S+`}
                                 maxLength={254}
                             />
@@ -263,7 +297,7 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                                     autoComplete="tel"
                                     placeholder="9876543210"
                                     pattern={mobilePattern.source}
-                                    required={!signup}
+                                    required
                                 />
                             </label>
                         )}
@@ -297,6 +331,27 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                                 {show ? <EyeOff size={18} /> : <Eye size={18} />}
                             </button>
                         </div>
+                        {signup && (
+                            <>
+                                <label htmlFor="language-picker">
+                                    {l('Language', 'ભાષા', 'भाषा')}
+                                </label>
+                                <div className="d-flex mb-3">{picker}</div>
+                                <label>
+                                    {l('Send OTP to', 'OTP મોકલો', 'OTP भेजें')}
+                                    <select
+                                        className="form-select info-style"
+                                        name="otpChannel"
+                                        defaultValue="sms"
+                                    >
+                                        <option value="sms">
+                                            {l('Mobile (SMS)', 'મોબાઇલ (SMS)', 'मोबाइल (SMS)')}
+                                        </option>
+                                        <option value="email">{l('Email', 'ઈમેલ', 'ईमेल')}</option>
+                                    </select>
+                                </label>
+                            </>
+                        )}
                         {setup && (
                             <label>
                                 {l('Confirm password', 'પાસવર્ડ ફરી લખો', 'पासवर्ड फिर लिखें')}
@@ -358,16 +413,8 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                                 )}
                             </div>
                         )}
-                        {signup && (
-                            <>
-                                <label htmlFor="language-picker">
-                                    {l('Language', 'ભાષા', 'भाषा')}
-                                </label>
-                                <div className="d-flex">{picker}</div>
-                            </>
-                        )}
                         <button className="btn auth-submit" disabled={busy}>
-                            {busy ? '…' : title}
+                            {busy ? '…' : signup ? l('Send OTP', 'OTP મોકલો', 'OTP भेजें') : title}
                             <ArrowRight size={17} />
                         </button>
                     </form>

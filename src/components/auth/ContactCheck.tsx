@@ -10,7 +10,13 @@ function useLabel() {
     return (en: string, gu: string, hi: string) => (lang === 'gu' ? gu : lang === 'hi' ? hi : en);
 }
 
-type Step = { destination: string; customer: boolean; finish: (proof: string | null) => void };
+type Step = {
+    demoCode?: string;
+    signup?: boolean;
+    destination: string;
+    customer: boolean;
+    finish: (proof: string | null) => void;
+};
 export function useContactCheck() {
     const [step, setStep] = useState<Step>();
     const [manual, setManual] = useState<{
@@ -20,6 +26,23 @@ export function useContactCheck() {
         setup: boolean;
         finish: (proof: ContactProofs | null) => void;
     }>();
+    async function verifySignup(destination: string): Promise<ContactProofs | null> {
+        const result = await contactOtp(destination, false, undefined, false, true);
+        const token = await new Promise<string | null>((finish) =>
+            setStep({
+                destination,
+                customer: false,
+                signup: true,
+                finish,
+                demoCode: typeof result === 'string' ? undefined : result.demoCode,
+            }),
+        );
+        setStep(undefined);
+        if (!token) return null;
+        return destination.includes('@')
+            ? { emailProof: token, phoneProof: '' }
+            : { emailProof: '', phoneProof: token };
+    }
     async function verify(email: string, phone?: string, customer = false, setup = false) {
         const mode = await contactMode();
         if (customer ? mode.customerManual : mode.manual) {
@@ -55,6 +78,7 @@ export function useContactCheck() {
     }
     return {
         verify,
+        verifySignup,
         dialog: manual
             ? createPortal(<ManualCheck {...manual} />, document.body)
             : step
@@ -62,11 +86,18 @@ export function useContactCheck() {
               : null,
     };
 }
-function CheckDialog({ destination, customer, finish }: Step) {
+function CheckDialog({
+    destination,
+    customer,
+    finish,
+    signup = false,
+    demoCode: initialCode,
+}: Step) {
+    const [demoCode, setDemoCode] = useState(initialCode);
     const ref = useRef<HTMLDialogElement>(null);
     const l = useLabel();
     const [busy, setBusy] = useState(false);
-    const [sent, setSent] = useState(false);
+    const [sent, setSent] = useState(signup);
     const [error, setError] = useState('');
     const [code, setCode] = useState('');
     const email = destination.includes('@');
@@ -80,8 +111,9 @@ function CheckDialog({ destination, customer, finish }: Step) {
         setBusy(true);
         setError('');
         try {
-            const result = await contactOtp(destination, customer, otp);
-            if (result === 'sent') {
+            const result = await contactOtp(destination, customer, otp, false, signup);
+            if (result === 'sent' || typeof result === 'object') {
+                setDemoCode(typeof result === 'object' ? result.demoCode : undefined);
                 setSent(true);
                 setCode('');
             } else finish(result);
@@ -148,6 +180,20 @@ function CheckDialog({ destination, customer, finish }: Step) {
                     <p className="text-break">
                         <strong>{destination}</strong>
                     </p>
+                    {demoCode && (
+                        <div role="status" className="alert alert-info">
+                            <strong>
+                                {email ? 'Demo Email' : 'Demo SMS'} · OTP {demoCode}
+                            </strong>
+                            <div>
+                                {l(
+                                    'Local test only. No message sent. Valid for 5 minutes.',
+                                    'ફક્ત લોકલ ટેસ્ટ માટે. કોઈ સંદેશ મોકલ્યો નથી. કોડ ૫ મિનિટ માટે માન્ય છે.',
+                                    'केवल लोकल टेस्ट के लिए। कोई संदेश नहीं भेजा गया। कोड 5 मिनट के लिए मान्य है।',
+                                )}
+                            </div>
+                        </div>
+                    )}
                     {sent ? (
                         <label className="w-100">
                             {l('Enter OTP', 'OTP દાખલ કરો', 'OTP दर्ज करें')}

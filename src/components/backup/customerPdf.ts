@@ -1,8 +1,8 @@
-import { currentIdentity } from '@/lib/localAuth';
+import { currentIdentity, listUsers, type Identity } from '@/lib/localAuth';
 import { db, type Customer } from '@/lib/db';
 import { download } from '../common/printDocument';
 
-const columns = [
+const customerColumns = [
     ['Customer / contact', 190, 'name'],
     ['Mobile number', 142, 'phone'],
     ['Email', 195, 'email'],
@@ -45,7 +45,14 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, width: number) {
     return lines;
 }
 
-function drawRow(ctx: CanvasRenderingContext2D, y: number, lines: string[][], header = false) {
+type Columns = readonly (readonly [string, number, ...string[]])[];
+function drawRow(
+    columns: Columns,
+    ctx: CanvasRenderingContext2D,
+    y: number,
+    lines: string[][],
+    header = false,
+) {
     const height = Math.max(...lines.map((cell) => cell.length)) * lineHeight + 2 * padding;
 
     ctx.font = (header ? 'bold ' : '') + '15px Arial, sans-serif';
@@ -69,37 +76,33 @@ function drawRow(ctx: CanvasRenderingContext2D, y: number, lines: string[][], he
     return y + height;
 }
 
-function* pages(records: Customer[]) {
+function* pages(columns: Columns, records: string[][]) {
     const headings = columns.map(([label]) => [label]);
     let ctx = newPage();
-    let y = drawRow(ctx, margin, headings, true);
+    let y = drawRow(columns, ctx, margin, headings, true);
     const firstY = y;
     for (const record of records) {
         ctx.font = '15px Arial, sans-serif';
-        const lines = columns.map(([, width, key]) => {
-            const value = record[key] || '-';
-            return wrap(
-                ctx,
-                key === 'dateTime' ? value.replace('T', ' ') : value,
-                width - 2 * padding,
-            );
-        });
+        const lines = columns.map(([, width], i) =>
+            wrap(ctx, record[i] || '-', width - 2 * padding),
+        );
         const count = Math.max(...lines.map((cell) => cell.length));
         const capacity = () =>
             Math.floor((ctx.canvas.height - margin - y - 2 * padding) / lineHeight);
         if (count > capacity() && y > firstY) {
             yield ctx.canvas;
             ctx = newPage();
-            y = drawRow(ctx, margin, headings, true);
+            y = drawRow(columns, ctx, margin, headings, true);
         }
         for (let offset = 0; offset < count;) {
             if (capacity() < 1) {
                 yield ctx.canvas;
                 ctx = newPage();
-                y = drawRow(ctx, margin, headings, true);
+                y = drawRow(columns, ctx, margin, headings, true);
             }
             const end = Math.min(count, offset + capacity());
             y = drawRow(
+                columns,
                 ctx,
                 y,
                 lines.map((cell) => cell.slice(offset, end)),
@@ -110,20 +113,59 @@ function* pages(records: Customer[]) {
     yield ctx.canvas;
 }
 
-export async function exportCustomers(accountId: string) {
-    const rows = await db.customers.orderBy('dateTime').reverse().toArray();
+export type DateRange = { from: string; to: string };
+export function inRange(value: string | null, { from, to }: DateRange) {
+    if (!from && !to) return true;
+    const day = value?.slice(0, 10);
+    return !!day && (!from || day >= from) && (!to || day <= to);
+}
+export async function exportList({ id, role }: Identity, range: DateRange) {
+    const admin = role === 'admin';
+    const database = 'rojmel-user-' + id;
+    if (!admin && db.name !== database) throw Error('Account changed');
+    const columns: Columns = admin
+        ? [
+              ['User name', 400],
+              ['Email / login', 580],
+              ['Mobile number', 300],
+              ['Signup date and time (IST)', 320],
+          ]
+        : customerColumns;
+    const rows = admin
+        ? (await listUsers()).flatMap((user) =>
+              user.role === 'user' && inRange(user.createdDate, range)
+                  ? [
+                        [
+                            user.name,
+                            user.login,
+                            user.phone ?? '',
+                            [user.createdDate, user.createdTime].filter(Boolean).join(' '),
+                        ],
+                    ]
+                  : [],
+          )
+        : (await db.customers.orderBy('dateTime').reverse().toArray())
+              .filter((row) => inRange(row.dateTime, range))
+              .map((row) =>
+                  customerColumns.map(([, , key]) =>
+                      key === 'dateTime'
+                          ? (row.dateTime?.replace('T', ' ') ?? '')
+                          : (row[key] ?? ''),
+                  ),
+              );
+    if (!rows.length) return false;
     await download(
-        pages(rows),
-        'VeparSutra-Customers-' + new Date().toISOString().slice(0, 10),
+        pages(columns, rows),
+        'VeparSutra-' +
+            (admin ? 'Users' : 'Customers') +
+            '-' +
+            (range.from || range.to
+                ? (range.from || 'start') + '-to-' + (range.to || 'end')
+                : new Date().toISOString().slice(0, 10)),
         async () => {
-            const identity = await currentIdentity();
-            return (
-                identity?.id === accountId &&
-                db.name ===
-                    (identity.role === 'user'
-                        ? 'rojmel-user-' + identity.id
-                        : 'gujarat-digital-khata')
-            );
+            const current = await currentIdentity();
+            return current?.id === id && current.role === role && (admin || db.name === database);
         },
     );
+    return true;
 }

@@ -93,6 +93,7 @@ async function run() {
         '98765x4321',
     ]) {
         assert.ok(!phoneInput.test(value));
+        assert.equal((await post({ action: 'signin', login: value, password })).status, 400);
         assert.equal((await post({ action: 'otpSignin', phone: value })).status, 400);
         assert.equal(
             (await post({ action: 'signup', name: 'Test', login, phone: value, password })).status,
@@ -110,6 +111,7 @@ async function run() {
         'a@b.c',
     ]) {
         assert.ok(!emailInput.test(value));
+        assert.equal((await post({ action: 'signin', login: value, password })).status, 400);
         assert.equal(
             (await post({ action: 'signup', name: 'Test', login: value, phone, password })).status,
             400,
@@ -134,6 +136,15 @@ async function run() {
         assert.equal(res.status, 200);
         return res.json();
     }
+    async function signupProof(destination) {
+        const sendCode = (code) =>
+            post({ action: 'contactOtp', signup: true, customer: false, destination, code });
+        assert.equal(await (await sendCode()).json(), 'sent');
+        assert.equal((await sendCode('789012')).status, 401);
+        const result = await sendCode('123456');
+        assert.equal(result.status, 200);
+        return result.json();
+    }
     async function verify(email, phone, cookie = '') {
         return { emailProof: await proof(email, cookie), phoneProof: await proof(phone, cookie) };
     }
@@ -151,21 +162,38 @@ async function run() {
         },
         true,
     );
-    const signup = { action: 'signup', name: 'Test User', login, password, phone };
+    const signup = {
+        action: 'signup',
+        name: 'Test User',
+        login,
+        password,
+        phone,
+    };
     assert.equal((await post({ ...signup, login: '', phone: '' })).status, 400);
 
-    const signedUp = await check({ ...signup, language: 'hi' }, true);
+    assert.equal((await post(signup)).status, 400);
+    assert.equal(
+        (await post({ ...signup, emailProof: 'x'.repeat(44), phoneProof: 'y'.repeat(44) })).status,
+        401,
+    );
+    const verifiedSignup = {
+        ...signup,
+        emailProof: await signupProof(login),
+        phoneProof: await signupProof(phone),
+    };
+    assert.equal((await post({ ...verifiedSignup, phone: '' })).status, 400);
+    assert.equal((await post({ ...verifiedSignup, login: '' })).status, 400);
+    assert.equal((await post({ ...verifiedSignup, name: '   ' })).status, 400);
+    const signedUp = await check({ ...verifiedSignup, language: 'hi' }, true);
     const accountState = async () => (await post({ action: 'identity' }, signedUp)).json();
     assert.equal((await accountState()).role, 'user');
     assert.equal((await accountState()).language, 'hi');
-    assert.equal((await accountState()).phoneVerified, false);
-    assert.equal((await accountState()).emailVerified, false);
-    // The remaining recovery cases exercise a previously verified account.
-    await pool.query(
-        'UPDATE erp_accounts SET email_verified=true,phone_verified=true WHERE login=$1',
-        [login],
+    assert.equal((await accountState()).phoneVerified, true);
+    assert.equal((await accountState()).emailVerified, true);
+    await check(
+        { ...verifiedSignup, login: 'another@mail.example.in', phone: '+91' + phone },
+        false,
     );
-    await check({ ...signup, login: 'another@mail.example.in', phone: '+91' + phone }, false);
     assert.equal((await post({ ...signup, phone: '123' })).status, 400);
     for (const id of [login, phone, '+91' + phone, 'admin@mail.example.in']) {
         const cookie = await check({ action: 'signin', login: id, password }, true);
@@ -200,7 +228,10 @@ async function run() {
     );
     const admin = await check({ action: 'signin', login: adminEmail, password }, true);
     assert.equal((await post({ ...fresh, code })).status, 400);
-    const cookie = await check({ ...fresh, ...(await verify(fresh.login, fresh.phone)) }, true);
+    const cookie = await check(
+        { ...fresh, emailProof: '', phoneProof: await signupProof(fresh.phone) },
+        true,
+    );
     assert.equal((await (await post({ action: 'identity' }, cookie)).json()).role, 'user');
     await pool.query('UPDATE pg_temp.erp_sms_limits SET expires=now()');
     await check(otp, 'sent');
@@ -209,6 +240,7 @@ async function run() {
     await check(newOtp, 'sent');
     await check({ ...newOtp, code, password }, true);
     await check({ action: 'signin', login: fresh.phone, password }, true);
+    await check({ action: 'signin', login: fresh.login, password }, false);
     await pool.query(
         "INSERT INTO erp_accounts(id,login,name,role,salt,verifier) SELECT gen_random_uuid(),'old-id','Existing','user',salt,verifier FROM erp_accounts WHERE login=$1",
         [login],
@@ -223,6 +255,7 @@ async function run() {
     const verified = users.filter((row) => row.phone === fresh.phone);
     assert.equal(verified.length, 1);
     assert(verified[0].verifiedAt && verified[0].id);
+    assert.match(verified[0].createdDate, /^\d{4}-\d{2}-\d{2}$/);
     const user = users.find((row) => row.phone === legacy.phone);
     assert.equal(user.name, 'Existing');
     assert(!('verifier' in user));
@@ -239,6 +272,9 @@ async function run() {
     await check({ action: 'signin', login: user.login, password }, false);
     await check({ action: 'signin', login: user.login, password: reset.password }, true);
     assert.equal(verified[0].name, 'New User');
+    assert.match(verified[0].createdTime, /^\d{2}:\d{2}:\d{2}$/);
+    const registered = users.find((row) => row.login === login);
+    assert.equal(registered.name, 'Test User');
     let previous = password;
     for (const destination of [login, phone]) {
         const active = await check({ action: 'signin', login, password: previous }, true);
@@ -329,9 +365,23 @@ async function run() {
     const confirmation = await (await post(poll)).json();
     assert.equal(confirmation.status, 'verified');
     assert.equal((await post(poll)).status, 410);
-    const registration = { ...signup, login: manual.email, phone: '' };
-    await check({ ...signup, login: '', phone: '8123456789' }, true);
+    const registration = {
+        ...signup,
+        login: manual.email,
+        phone: manual.phone,
+        emailProof: confirmation.emailProof,
+        phoneProof: confirmation.phoneProof,
+    };
+    assert.equal((await post(registration)).status, 401);
+    assert.equal((await post({ ...registration, emailProof: '', phoneProof: '' })).status, 401);
+    process.env.TWILIO_ACCOUNT_SID = 'mock';
+    registration.emailProof = await signupProof(registration.login);
+    registration.phoneProof = '';
     const newAccount = await check(registration, true);
+    const emailOnly = await (await post({ action: 'identity' }, newAccount)).json();
+    assert.equal(emailOnly.emailVerified, true);
+    assert.equal(emailOnly.phoneVerified, false);
+    await check({ action: 'signin', login: registration.phone, password }, false);
     assert.equal((await (await post({ action: 'identity' }, newAccount)).json()).role, 'user');
     const contactRequest = {
         ...manual,
@@ -349,8 +399,8 @@ async function run() {
     assert.equal((await manage({ ...manual, confirm: true })).status, 'verified');
     const readLanguage = async (cookie) =>
         (await (await post({ action: 'identity' }, cookie)).json()).language;
-    assert.equal(await readLanguage(newAccount), 'gu');
-    const preference = { action: 'language', language: 'en' };
+    assert.equal(await readLanguage(newAccount), 'en');
+    const preference = { action: 'preferences', language: 'gu', darkMode: true, font: 'system' };
     assert.equal((await post(preference)).status, 403);
     assert.equal((await post({ ...preference, language: 'xx' }, newAccount)).status, 400);
     assert.equal((await post(preference, newAccount)).status, 200);
@@ -359,8 +409,44 @@ async function run() {
         { action: 'signin', login: registration.login, password: registration.password },
         true,
     );
-    assert.equal(await readLanguage(again), 'en');
-    assert.equal(await readLanguage(admin), 'gu');
+    assert.equal(await readLanguage(again), 'gu');
+    const restored = await (await post({ action: 'identity' }, again)).json();
+    assert.equal(restored.darkMode, true);
+    assert.equal(restored.font, 'system');
+    assert.equal(await readLanguage(admin), 'en');
+    delete process.env.TWILIO_CONTACT_SERVICE_SID;
+    process.env.ERP_DEMO_SIGNUP_OTP = '1';
+    const demo = {
+        action: 'contactOtp',
+        customer: false,
+        signup: true,
+        destination: 'testotp@mail.example.in',
+    };
+    process.env.NODE_ENV = 'production';
+    assert.equal((await post(demo)).status, 503);
+    process.env.NODE_ENV = 'development';
+    assert.equal((await post({ ...demo, signup: false })).status, 503);
+    for (const destination of [demo.destination, '9384756201']) {
+        const request = { ...demo, destination };
+        const { demoCode } = await (await post(request)).json();
+        assert.match(demoCode, /^[1-9][0-9]{5}$/);
+        assert.equal((await post({ ...request, code: '000000' })).status, 401);
+        const verified = await post({ ...request, code: demoCode });
+        assert.equal(verified.status, 200);
+        const proof = await verified.json();
+        assert.equal((await post({ ...request, code: demoCode })).status, 401);
+        const email = destination.includes('@');
+        await check(
+            {
+                ...signup,
+                login: email ? destination : 'smsuser@mail.example.in',
+                phone: email ? '9384756202' : destination,
+                emailProof: email ? proof : '',
+                phoneProof: email ? '' : proof,
+            },
+            true,
+        );
+    }
     console.log('auth integration passed');
 }
 run().finally(() => pool.end());
