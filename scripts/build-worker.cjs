@@ -4,7 +4,7 @@ const files = fs
     .filter((name) => /\.(js|css|woff2?|png|svg)$/.test(name))
     .map((name) => '/_next/static/' + name.replaceAll('\\', '/'));
 const assets = [
-    '/',
+    '/admin',
     '/manifest.webmanifest',
     '/veparsutra.svg',
     '/favicon.ico',

@@ -1,4 +1,6 @@
 import { emailPattern, mobilePattern } from '@/lib/contactFormat';
+import { VerificationDialog } from './VerificationPage';
+import { createPortal } from 'react-dom';
 import { SignupFields } from './SignupFields';
 import { useContactCheck } from './ContactCheck';
 import { useState, type FormEvent } from 'react';
@@ -18,12 +20,16 @@ export function SmsForm({
     const { verifySignup, dialog } = useContactCheck();
     const [pendingPhone, setPendingPhone] = useState('');
     const link = !!pendingPhone;
-    const [sent, setSent] = useState(false);
+    const [pending, setPending] = useState<FormData>();
+    const sent = !!pending;
+    const [optionalPassword, setOptionalPassword] = useState('');
     const [error, fail] = useState('');
     const action = signup ? 'otpSignup' : link ? 'linkPhone' : 'otpSignin';
     const submit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        const data = new FormData(event.currentTarget);
+        return send(new FormData(event.currentTarget));
+    };
+    const send = async (data: FormData, code?: string) => {
         setBusy(true);
         fail('');
         try {
@@ -35,11 +41,11 @@ export function SmsForm({
                 name: signup ? String(data.get('name')) : undefined,
                 phone: String(data.get('phone')),
                 login: data.has('login') ? String(data.get('login')) : undefined,
-                password: String(data.get('password') || '') || undefined,
-                code: sent ? String(data.get('code')) : undefined,
+                password: String(data.get('password') || optionalPassword) || undefined,
+                code,
             });
-            if (result === 'sent') setSent(true);
-            else if (result) location.replace('/');
+            if (result === 'sent') setPending(data);
+            else if (result) location.replace('/admin');
             else
                 fail(
                     signup
@@ -57,7 +63,7 @@ export function SmsForm({
         } catch (e) {
             if (action === 'otpSignin' && e instanceof Error && e.message === '422') {
                 setPendingPhone(String(data.get('phone')));
-                setSent(false);
+                setPending(undefined);
             }
             const messages: Record<string, string> = {
                 '400': l('Check the fields and try again.', 'વિગતો તપાસો.', 'जानकारी जाँचें।'),
@@ -128,7 +134,7 @@ export function SmsForm({
                     pattern={mobilePattern.source}
                 />
             </label>
-            {(link || signup || sent) && (
+            {(link || signup) && (
                 <label>
                     {link
                         ? l('Current password', 'હાલનો પાસવર્ડ', 'मौजूदा पासवर्ड')
@@ -149,59 +155,60 @@ export function SmsForm({
                     />
                 </label>
             )}
-            {sent && (
-                <label>
-                    {l('Enter SMS code', 'SMS કોડ દાખલ કરો', 'SMS कोड दर्ज करें')}
-                    <input
-                        className="form-control info-style"
-                        name="code"
-                        type="text"
-                        autoComplete="one-time-code"
-                        inputMode="numeric"
-                        pattern="[0-9]{4,10}"
-                        required
-                        autoFocus
-                    />
-                </label>
-            )}
-            {error && (
+            {pending &&
+                createPortal(
+                    <VerificationDialog
+                        destination={String(pending.get('phone'))}
+                        busy={busy}
+                        error={error}
+                        submit={(code) => send(pending, code)}
+                        edit={() => {
+                            setPending(undefined);
+                            setOptionalPassword('');
+                            fail('');
+                        }}
+                    >
+                        {!link && !signup && (
+                            <label>
+                                {l(
+                                    'Set a password if none exists (optional)',
+                                    'પાસવર્ડ ન હોય તો સેટ કરો (વૈકલ્પિક)',
+                                    'पासवर्ड न हो तो बनाएँ (वैकल्पिक)',
+                                )}
+                                <input
+                                    type="password"
+                                    autoComplete="new-password"
+                                    className="form-control"
+                                    minLength={8}
+                                    maxLength={128}
+                                    value={optionalPassword}
+                                    onChange={(e) => setOptionalPassword(e.target.value)}
+                                />
+                            </label>
+                        )}
+                    </VerificationDialog>,
+                    document.body,
+                )}
+            {!sent && error && (
                 <div role="alert" className="text-danger">
                     {error}
                 </div>
             )}
-            <button className="btn auth-submit" disabled={busy}>
-                {busy
-                    ? '…'
-                    : sent
-                      ? l('Verify OTP', 'OTP ચકાસો', 'OTP जाँचें')
-                      : l('Send OTP', 'OTP મોકલો', 'OTP भेजें')}
+            <button className="btn auth-submit" disabled={busy || sent}>
+                {busy ? '…' : l('Send OTP', 'OTP મોકલો', 'OTP भेजें')}
             </button>
-            {sent ? (
+            {!sent && link && (
                 <button
                     className="btn btn-link"
                     type="button"
                     disabled={busy}
                     onClick={() => {
-                        setSent(false);
+                        setPendingPhone('');
                         fail('');
                     }}
                 >
-                    {l('Edit number or resend', 'નંબર બદલો અથવા ફરી મોકલો', 'नंबर बदलें या फिर भेजें')}
+                    {l('Change number', 'નંબર બદલો', 'नंबर बदलें')}
                 </button>
-            ) : (
-                link && (
-                    <button
-                        className="btn btn-link"
-                        type="button"
-                        disabled={busy}
-                        onClick={() => {
-                            setPendingPhone('');
-                            fail('');
-                        }}
-                    >
-                        {l('Change number', 'નંબર બદલો', 'नंबर बदलें')}
-                    </button>
-                )
             )}
         </form>
     );

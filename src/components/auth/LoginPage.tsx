@@ -1,10 +1,25 @@
 'use client';
+import { AuthFooter } from './AuthFooter';
 import { emailPattern, mobilePattern, validEmail, validLogin } from '@/lib/contactFormat';
 import { SignupFields } from './SignupFields';
 import { useContactCheck } from './ContactCheck';
 import { useEffect, useState, type ReactNode } from 'react';
 import { SmsForm } from './SmsForm';
-import { Eye, EyeOff, ArrowRight } from 'lucide-react';
+import {
+    BriefcaseBusiness,
+    MessageCircle,
+    Zap,
+    BadgeCheck,
+    KeyRound,
+    ShieldCheck,
+    Eye,
+    EyeOff,
+    ArrowRight,
+    Mail,
+    Phone,
+    LockKeyhole,
+    MessageSquare,
+} from 'lucide-react';
 import {
     contactMode,
     hasAdmin,
@@ -16,7 +31,6 @@ import {
 import { useLanguage } from '../layout/language';
 import { Brand } from '../layout/Brand';
 import { navigateClientSide } from '@/lib/utils/navigation';
-import Link from 'next/link';
 
 export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boolean }) {
     const [registered, remember] = useState<string | null>();
@@ -25,19 +39,22 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
         language === 'gu' ? gu : language === 'hi' ? hi : en;
     const [setup, setSetup] = useState(false);
     const [smsAvailable, setSmsAvailable] = useState(false);
+    const [passwordLength, setPasswordLength] = useState(0);
+    const [admin, setAdmin] = useState(false);
     const [otp, setOtp] = useState(false);
     const [show, reveal] = useState(false);
     const [error, fail] = useState('');
     const [notice, setNotice] = useState(false);
     const [busy, setBusy] = useState(false);
     const { verify, verifySignup, dialog } = useContactCheck();
+    const unavailable = l('Unavailable', 'ઉપલબ્ધ નથી', 'उपलब्ध नहीं');
     const creating = setup || signup;
     const signInTitle = l('Sign In', 'સાઇન ઇન', 'साइन इन');
     const signUpTitle = l('Sign Up', 'સાઇન અપ', 'साइन अप');
     const title = setup
         ? l('Set up admin', 'એડમિન બનાવો', 'एडमिन बनाएँ')
         : signup
-          ? signUpTitle
+          ? l('Create your VeparSutra account', 'વેપારસૂત્ર ખાતું બનાવો', 'VeparSutra खाता बनाएँ')
           : signInTitle;
     const storageError = l(
         'Check the server connection and try again.',
@@ -53,7 +70,7 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                     if (!active) return;
                     setSetup(
                         !configured &&
-                            location.pathname === '/login' &&
+                            location.pathname === '/admin/login' &&
                             new URLSearchParams(location.search).get('setup') === 'admin',
                     );
                     setSmsAvailable(mode.sms);
@@ -125,6 +142,7 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                         password,
                         language,
                         proofs,
+                        String(data.get('industry') ?? ''),
                     );
                 } else {
                     ok = await setupAdmin(
@@ -151,16 +169,16 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                 }
 
                 if (signup) {
-                    location.replace('/');
+                    location.replace('/admin');
                     return;
                 }
                 setNotice(true);
                 setSetup(false);
                 reveal(false);
 
-                navigateClientSide('/signin');
-            } else if (await signIn(login, password)) {
-                location.replace('/');
+                navigateClientSide('/admin/signin');
+            } else if (await signIn(login, password, data.has('rememberLogin'))) {
+                location.replace('/admin');
                 return;
             } else
                 fail(
@@ -192,7 +210,7 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                 return;
             }
             if (e instanceof Error && e.message === '409') {
-                location.replace('/signin');
+                location.replace('/admin/signin');
                 return;
             }
             fail(
@@ -219,14 +237,61 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
         }
     };
     return (
-        <main className="auth-wrap local-login d-grid min-vh-100">
+        <main
+            data-signup={signup}
+            data-signin={!creating}
+            className="auth-wrap local-login d-grid min-vh-100"
+        >
             {dialog}
             <section className="auth-card">
                 <div className="login-brand">
                     <Brand withTagline />
                 </div>
-                <h1>{title}</h1>
-                {!setup && !signup && smsAvailable && (
+                <h1>
+                    {creating
+                        ? title
+                        : l(
+                              'Sign In to VeparSutra',
+                              'વેપારસૂત્રમાં સાઇન ઇન કરો',
+                              'VeparSutra में साइन इन करें',
+                          )}
+                </h1>
+                {!creating && (
+                    <p className="auth-intro">
+                        {l(
+                            'Enter your credentials to access your financial dashboard.',
+                            'ડેશબોર્ડ ખોલવા માટે તમારી વિગતો દાખલ કરો.',
+                            'डैशबोर्ड खोलने के लिए अपना विवरण दर्ज करें।',
+                        )}
+                    </p>
+                )}
+                {!creating && (
+                    <div className="login-roles account-tabs">
+                        <button
+                            type="button"
+                            aria-pressed={!admin}
+                            disabled={busy}
+                            onClick={() => setAdmin(false)}
+                        >
+                            {l('User', 'યુઝર', 'यूज़र')}
+                        </button>
+                        <button
+                            type="button"
+                            aria-pressed={admin}
+                            disabled={busy}
+                            onClick={() => {
+                                setAdmin(true);
+                                setOtp(false);
+                            }}
+                        >
+                            {l('Admin', 'એડમિન', 'एडमिन')}
+                        </button>
+                        <button type="button" disabled title={unavailable}>
+                            {l('Vendor', 'વેન્ડર', 'वेंडर')}
+                        </button>
+                    </div>
+                )}
+                {!creating && (
                     <div className="login-roles my-3">
                         <button
                             type="button"
@@ -234,26 +299,57 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                             aria-pressed={!otp}
                             onClick={() => setOtp(false)}
                         >
-                            {l('Password', 'પાસવર્ડ', 'पासवर्ड')}
+                            <LockKeyhole size={15} />
+                            {l('Password Login', 'પાસવર્ડ', 'पासवर्ड')}
                         </button>
                         <button
                             type="button"
-                            disabled={busy}
+                            disabled={busy || admin || !smsAvailable}
+                            title={admin || !smsAvailable ? unavailable : undefined}
                             aria-pressed={otp}
                             onClick={() => setOtp(true)}
                         >
-                            {l('Mobile OTP', 'મોબાઇલ OTP', 'मोबाइल OTP')}
+                            <MessageSquare size={15} />
+                            {l('Login with OTP', 'મોબાઇલ OTP', 'मोबाइल OTP')}
+                            <small className="fast-tag">{l('Fast', 'ઝડપી', 'तेज़')}</small>
                         </button>
                     </div>
                 )}
                 {signup && (
-                    <p className="small text-secondary">
-                        {l(
-                            'Choose where to receive your OTP. Use that email or mobile number to sign in.',
-                            'OTP ક્યાં મેળવવો છે તે પસંદ કરો. સાઇન ઇન માટે એ જ ઈમેલ કે મોબાઇલ નંબર વાપરો.',
-                            'OTP कहाँ पाना है, चुनें। साइन इन के लिए उसी ईमेल या मोबाइल नंबर का उपयोग करें।',
-                        )}
-                    </p>
+                    <>
+                        <p className="auth-intro">
+                            {l(
+                                'Enter your business details and verify your email or mobile number with an OTP.',
+                                'વ્યવસાયની વિગતો ભરો અને OTP વડે ઈમેલ અથવા મોબાઇલ ચકાસો.',
+                                'व्यवसाय की जानकारी भरें और OTP से ईमेल या मोबाइल सत्यापित करें।',
+                            )}
+                        </p>
+                        <div className="signup-caption">
+                            {l('Account role', 'ખાતાનો પ્રકાર', 'खाते का प्रकार')}
+                        </div>
+                        <div className="login-roles account-tabs">
+                            <button type="button" aria-pressed="true" disabled>
+                                {l('User', 'યુઝર', 'यूज़र')}
+                            </button>
+                            <button disabled type="button" title={unavailable}>
+                                {l('Admin', 'એડમિન', 'एडमिन')}
+                            </button>
+                            <button disabled type="button" title={unavailable}>
+                                {l('Vendor', 'વેન્ડર', 'वेंडर')}
+                            </button>
+                        </div>
+                        <div className="signin-providers" title={unavailable}>
+                            <button type="button" disabled>
+                                <b aria-hidden="true">G</b> Google Workspace
+                            </button>
+                            <button type="button" disabled>
+                                <MessageCircle size={16} color="#05a968" /> WhatsApp Business
+                            </button>
+                        </div>
+                        <div className="signin-divider">
+                            {l('Register with work details', 'વ્યવસાયની વિગતો', 'व्यवसाय का विवरण')}
+                        </div>
+                    </>
                 )}
                 {otp && !setup && !signup ? (
                     <SmsForm
@@ -265,46 +361,132 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                     />
                 ) : (
                     <form key={setup ? 'setup' : signup ? 'signup' : 'signin'} onSubmit={submit}>
-                        {signup && <SignupFields />}
+                        {signup && (
+                            <div className="signup-pair">
+                                <SignupFields />
+                                <label>
+                                    {l('Industry Vertical', 'વ્યવસાયનો પ્રકાર', 'व्यवसाय का प्रकार')}
+                                    <span className="auth-input">
+                                        <BriefcaseBusiness size={15} />
+                                        <select
+                                            className="form-select"
+                                            name="industry"
+                                            defaultValue=""
+                                        >
+                                            <option value="">
+                                                {l(
+                                                    'Select Business Category',
+                                                    'પ્રકાર પસંદ કરો',
+                                                    'प्रकार चुनें',
+                                                )}
+                                            </option>
+                                            {[
+                                                ['Retail', 'છૂટક વેપાર', 'खुदरा'],
+                                                ['Wholesale', 'જથ્થાબંધ વેપાર', 'थोक'],
+                                                ['Manufacturing', 'ઉત્પાદન', 'विनिर्माण'],
+                                                ['Services', 'સેવાઓ', 'सेवाएँ'],
+                                                ['Construction', 'બાંધકામ', 'निर्माण'],
+                                                ['Agriculture', 'ખેતી', 'कृषि'],
+                                                ['Other', 'અન્ય', 'अन्य'],
+                                            ].map(([en, gu, hi]) => (
+                                                <option key={en} value={en}>
+                                                    {l(en, gu, hi)}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </span>
+                                </label>
+                            </div>
+                        )}{' '}
+                        {creating && (
+                            <label>
+                                <span>
+                                    {l(
+                                        'Business Phone Number',
+                                        'બિઝનેસ ફોન નંબર',
+                                        'व्यावसायिक फ़ोन नंबर',
+                                    )}{' '}
+                                    {signup && (
+                                        <small>{l('For OTP', 'OTP માટે', 'OTP के लिए')}</small>
+                                    )}
+                                </span>
+                                <span className="auth-input signup-phone">
+                                    {signup ? <b>IN +91</b> : <Phone size={16} />}
+                                    <input
+                                        className="form-control info-style"
+                                        type="tel"
+                                        name="phone"
+                                        autoComplete="tel"
+                                        placeholder="9876543210"
+                                        pattern={mobilePattern.source}
+                                        required
+                                    />
+                                </span>
+                            </label>
+                        )}
                         <label>
                             {creating
-                                ? l('Email', 'ઈમેલ', 'ईमेल')
+                                ? l(signup ? 'Official Work Email' : 'Email', 'ઈમેલ', 'ईमेल')
                                 : l(
-                                      'Email, ID or mobile number',
+                                      admin
+                                          ? 'Admin email or account ID'
+                                          : 'Account ID, work email or registered mobile',
                                       'ઈમેલ, ID અથવા મોબાઇલ નંબર',
                                       'ईमेल, आईडी या मोबाइल नंबर',
                                   )}
-                            <input
-                                name="login"
-                                type={creating ? 'email' : 'text'}
-                                autoCapitalize="none"
-                                spellCheck={false}
-                                defaultValue={creating ? '' : (registered ?? '')}
-                                className="form-control info-style"
-                                autoComplete="username"
-                                required
-                                pattern={creating ? emailPattern.source : String.raw`\S+`}
-                                maxLength={254}
-                            />
-                        </label>
-                        {creating && (
-                            <label>
-                                {l('Mobile number', 'મોબાઇલ નંબર', 'मोबाइल नंबर')}
+                            <span className="auth-input">
+                                {creating ? <Mail size={16} /> : <BadgeCheck size={16} />}
                                 <input
+                                    name="login"
+                                    placeholder="name@company.com"
+                                    type={creating ? 'email' : 'text'}
+                                    autoCapitalize="none"
+                                    spellCheck={false}
+                                    key={String(admin)}
+                                    defaultValue={creating || admin ? '' : (registered ?? '')}
                                     className="form-control info-style"
-                                    type="tel"
-                                    name="phone"
-                                    autoComplete="tel"
-                                    placeholder="9876543210"
-                                    pattern={mobilePattern.source}
+                                    autoComplete="username"
                                     required
-                                />
+                                    pattern={creating ? emailPattern.source : String.raw`\S+`}
+                                    maxLength={254}
+                                />{' '}
+                            </span>
+                        </label>
+                        <div className="auth-row">
+                            {' '}
+                            {signup && (
+                                <small>
+                                    {l('Min. 8 characters', 'ઓછામાં ઓછા ૮ અક્ષર', 'कम से कम ८ अक्षर')}
+                                </small>
+                            )}
+                            <label htmlFor="login-password">
+                                {l(
+                                    signup
+                                        ? 'Create Master Password'
+                                        : creating
+                                          ? 'Password'
+                                          : 'Account Password',
+                                    'પાસવર્ડ',
+                                    'पासवर्ड',
+                                )}
                             </label>
-                        )}
-                        <label htmlFor="login-password">{l('Password', 'પાસવર્ડ', 'पासवर्ड')}</label>
-                        <div className="password-field">
+                            {!creating && (
+                                <div className="d-flex justify-content-end">
+                                    <a className="small text-end" href="/admin/forgot-password">
+                                        {l('Forgot password?', 'પાસવર્ડ ભૂલી ગયા?', 'पासवर्ड भूल गए?')}
+                                    </a>
+                                </div>
+                            )}
+                        </div>
+                        <div className="password-field auth-input">
+                            <KeyRound size={16} />
                             <input
                                 id="login-password"
+                                onChange={
+                                    signup
+                                        ? (e) => setPasswordLength(e.target.value.length)
+                                        : undefined
+                                }
                                 name="password"
                                 className="form-control info-style"
                                 type={show ? 'text' : 'password'}
@@ -319,7 +501,7 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                                               'ઓછામાં ઓછા 8 અક્ષર',
                                               'कम से कम 8 अक्षर',
                                           )
-                                        : undefined
+                                        : '••••••••'
                                 }
                             />
                             <button
@@ -333,22 +515,54 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                         </div>
                         {signup && (
                             <>
-                                <label htmlFor="language-picker">
-                                    {l('Language', 'ભાષા', 'भाषा')}
-                                </label>
-                                <div className="d-flex mb-3">{picker}</div>
-                                <label>
-                                    {l('Send OTP to', 'OTP મોકલો', 'OTP भेजें')}
-                                    <select
-                                        className="form-select info-style"
-                                        name="otpChannel"
-                                        defaultValue="sms"
-                                    >
-                                        <option value="sms">
-                                            {l('Mobile (SMS)', 'મોબાઇલ (SMS)', 'मोबाइल (SMS)')}
-                                        </option>
-                                        <option value="email">{l('Email', 'ઈમેલ', 'ईमेल')}</option>
-                                    </select>
+                                <div className="signup-meter" aria-hidden="true">
+                                    {[2, 4, 6, 8].map((n) => (
+                                        <span key={n} data-active={passwordLength >= n} />
+                                    ))}
+                                </div>
+                                <details className="signup-preferences">
+                                    <summary>
+                                        {l(
+                                            'Language & OTP delivery',
+                                            'ભાષા અને OTP માધ્યમ',
+                                            'भाषा और OTP माध्यम',
+                                        )}
+                                    </summary>
+                                    <div className="auth-options">
+                                        <div>
+                                            <label htmlFor="language-picker">
+                                                {l('Language', 'ભાષા', 'भाषा')}
+                                            </label>
+                                            <div className="d-flex mb-3">{picker}</div>
+                                        </div>
+                                        <label>
+                                            {l('Send OTP to', 'OTP મોકલો', 'OTP भेजें')}
+                                            <select
+                                                className="form-select info-style"
+                                                name="otpChannel"
+                                                defaultValue="sms"
+                                            >
+                                                <option value="sms">
+                                                    {l(
+                                                        'Mobile (SMS)',
+                                                        'મોબાઇલ (SMS)',
+                                                        'मोबाइल (SMS)',
+                                                    )}
+                                                </option>
+                                                <option value="email">
+                                                    {l('Email', 'ઈમેલ', 'ईमेल')}
+                                                </option>
+                                            </select>
+                                        </label>
+                                    </div>
+                                </details>
+                                <label className="signup-confirm">
+                                    <input type="checkbox" required />
+                                    {l(
+                                        'I confirm that my email and phone number are correct.',
+                                        'મારું ઈમેલ અને ફોન નંબર સાચાં છે.',
+                                        'मेरा ईमेल और फ़ोन नंबर सही हैं।',
+                                    )}
                                 </label>
                             </>
                         )}
@@ -393,10 +607,23 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                             </>
                         )}
                         {!creating && (
-                            <div className="d-flex justify-content-end">
-                                <Link className="small text-end" href="/forgot-password">
-                                    {l('Forgot password?', 'પાસવર્ડ ભૂલી ગયા?', 'पासवर्ड भूल गए?')}
-                                </Link>
+                            <div className="signin-settings">
+                                <label key={String(admin)}>
+                                    <input
+                                        type="checkbox"
+                                        name="rememberLogin"
+                                        defaultChecked={!admin}
+                                    />
+                                    {l(
+                                        'Remember ID for 30 days',
+                                        '૩૦ દિવસ ID યાદ રાખો',
+                                        '३० दिन ID याद रखें',
+                                    )}
+                                </label>
+                                <span>
+                                    <ShieldCheck size={12} />
+                                    {l('Secure Session', 'સુરક્ષિત સેશન', 'सुरक्षित सत्र')}
+                                </span>
                             </div>
                         )}
                         {error && (
@@ -414,22 +641,60 @@ export function LoginPage({ picker, signup }: { picker: ReactNode; signup: boole
                             </div>
                         )}
                         <button className="btn auth-submit" disabled={busy}>
-                            {busy ? '…' : signup ? l('Send OTP', 'OTP મોકલો', 'OTP भेजें') : title}
+                            {busy
+                                ? '…'
+                                : signup
+                                  ? l('Create Account', 'ખાતું બનાવો', 'खाता बनाएँ')
+                                  : setup
+                                    ? title
+                                    : l('Sign In to Dashboard', 'સાઇન ઇન કરો', 'साइन इन करें')}
                             <ArrowRight size={17} />
                         </button>
+                        {signup && (
+                            <div className="signup-note">
+                                <Zap size={14} />
+                                {l(
+                                    'Verify your OTP to finish setup',
+                                    'ખાતું બનાવવા OTP ચકાસો',
+                                    'खाता बनाने के लिए OTP सत्यापित करें',
+                                )}
+                            </div>
+                        )}
                     </form>
+                )}
+                {!creating && (
+                    <>
+                        <div className="signin-divider">{l('Or continue with', 'અથવા', 'या')}</div>
+                        <div className="signin-providers" title={unavailable}>
+                            <button disabled type="button">
+                                <b aria-hidden="true">G</b>Google
+                            </button>
+                            <button disabled type="button">
+                                <i aria-hidden="true" />
+                                Microsoft
+                            </button>
+                        </div>
+                    </>
                 )}
                 {!setup && (
                     <p className="text-center mt-3 mb-0 small">
                         {signup
                             ? l('Already have an account?', 'પહેલેથી ખાતું છે?', 'पहले से खाता है?')
-                            : l('New here?', 'નવું ખાતું બનાવવું છે?', 'नया खाता बनाना है?')}{' '}
-                        <a className="fw-semibold" href={signup ? '/signin' : '/signup'}>
-                            {signup ? signInTitle : signUpTitle}
+                            : l(
+                                  "Don't have an account?",
+                                  'નવું ખાતું બનાવવું છે?',
+                                  'नया खाता बनाना है?',
+                              )}{' '}
+                        <a
+                            className="fw-semibold"
+                            href={signup ? '/admin/signin' : '/admin/signup'}
+                        >
+                            {signup ? signInTitle : signUpTitle + ' →'}
                         </a>
                     </p>
                 )}
             </section>
+            <AuthFooter />
         </main>
     );
 }

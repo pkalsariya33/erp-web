@@ -1,5 +1,7 @@
 'use client';
 import { useRef, useState, useEffect } from 'react';
+import { VerificationDialog } from './VerificationPage';
+import { OtpField } from './OtpField';
 import { createPortal } from 'react-dom';
 import { ManualCheck } from './ManualCheck';
 import { contactMode, type ContactProofs, contactOtp } from '@/lib/localAuth';
@@ -102,10 +104,11 @@ function CheckDialog({
     const [code, setCode] = useState('');
     const email = destination.includes('@');
     useEffect(() => {
+        if (signup) return;
         const el = ref.current!;
         el.showModal();
         return () => el.close();
-    }, []);
+    }, [signup]);
     async function submit(otp?: string) {
         if (busy) return;
         setBusy(true);
@@ -148,6 +151,17 @@ function CheckDialog({
             setBusy(false);
         }
     }
+    if (signup)
+        return (
+            <VerificationDialog
+                destination={destination}
+                busy={busy}
+                error={error}
+                demoCode={demoCode}
+                edit={() => finish(null)}
+                submit={submit}
+            />
+        );
     return (
         <dialog
             ref={ref}
@@ -197,7 +211,7 @@ function CheckDialog({
                     {sent ? (
                         <label className="w-100">
                             {l('Enter OTP', 'OTP દાખલ કરો', 'OTP दर्ज करें')}
-                            <input
+                            <OtpField
                                 autoFocus
                                 className="form-control info-style"
                                 inputMode="numeric"

@@ -9,7 +9,11 @@ export const metadata: Metadata = {
     description: 'VeparSutra — The Formula for Smart Business.',
     icons: { apple: '/icon-192.png' },
 };
-export const viewport: Viewport = { themeColor: '#ffffff', viewportFit: 'cover' };
+export const viewport: Viewport = {
+    themeColor: '#ffffff',
+    viewportFit: 'cover',
+    interactiveWidget: 'resizes-content',
+};
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
     return (

@@ -23,6 +23,7 @@ async function initialize() {
             `
  CREATE TABLE IF NOT EXISTS erp_accounts(id uuid PRIMARY KEY,login text UNIQUE NOT NULL,name text NOT NULL,role text NOT NULL,salt text NOT NULL,verifier text NOT NULL);
 ALTER TABLE erp_accounts ADD COLUMN IF NOT EXISTS phone text;
+ALTER TABLE erp_accounts ADD COLUMN IF NOT EXISTS industry text;
 CREATE UNIQUE INDEX IF NOT EXISTS erp_account_phone ON erp_accounts(phone) WHERE phone IS NOT NULL;
 ALTER TABLE erp_accounts ADD COLUMN IF NOT EXISTS email_verified boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS erp_contact_requests(
@@ -132,6 +133,7 @@ const schema = z.discriminatedUnion('action', [
     }),
     z.object({
         action: z.literal('signin'),
+        rememberLogin: z.boolean().optional(),
         login: login.refine(validLogin),
         password: z.string().max(128),
     }),
@@ -160,6 +162,7 @@ const schema = z.discriminatedUnion('action', [
     }),
     z.object({
         action: z.literal('signup'),
+        industry: z.string().trim().max(80).optional(),
         language: language.default('en'),
         name,
         login: realEmail,
@@ -240,7 +243,7 @@ export async function POST(req: NextRequest) {
             secure,
             sameSite: 'lax',
             path: '/',
-            maxAge: 34560000,
+            maxAge: b.action === 'signin' && b.rememberLogin === true ? 2592000 : 34560000,
         });
     }
     const demo = localSignupDemo(req);
@@ -402,8 +405,8 @@ export async function POST(req: NextRequest) {
                 // Serialize phone claims with legacy ID creation and renaming.
                 await db.query('SELECT pg_advisory_xact_lock(718321)');
                 const created = await db.query(
-                    `INSERT INTO erp_accounts(id,login,name,role,salt,verifier,phone,phone_verified,password_enabled,email_verified,language)
-                     SELECT $1,$2,$8,'user',$3,$4,$5,$6,$7,$10,$9
+                    `INSERT INTO erp_accounts(id,login,name,role,salt,verifier,phone,phone_verified,password_enabled,email_verified,language,industry)
+                     SELECT $1,$2,$8,'user',$3,$4,$5,$6,$7,$10,$9,$11
                      WHERE NOT EXISTS (SELECT 1 FROM erp_accounts WHERE login IN ($5, '+91' || $5::text))
                      ON CONFLICT DO NOTHING RETURNING *`,
                     [
@@ -417,6 +420,7 @@ export async function POST(req: NextRequest) {
                         b.name,
                         b.language,
                         !!b.emailProof,
+                        b.action === 'signup' ? b.industry || null : null,
                     ],
                 );
                 await db.query('COMMIT');
@@ -511,8 +515,15 @@ export async function POST(req: NextRequest) {
         if (!inserted.rowCount) return reply(false);
         attempts.delete(bucket);
         const r = reply(true);
-        if (a.role === 'user')
-            rememberUser(r, !a.email_verified && a.phone_verified && a.phone ? a.phone : a.login);
+        if (b.action === 'signin' && b.rememberLogin === false)
+            r.cookies.delete(registrationCookie);
+        else if (a.role === 'user' || (b.action === 'signin' && b.rememberLogin === true))
+            rememberUser(
+                r,
+                a.role === 'user' && !a.email_verified && a.phone_verified && a.phone
+                    ? a.phone
+                    : a.login,
+            );
         r.cookies.set(cookie, token, {
             httpOnly: true,
             secure,

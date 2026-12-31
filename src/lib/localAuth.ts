@@ -38,8 +38,8 @@ async function request<T>(body: object): Promise<T> {
 export const hasAdmin = () => request<boolean>({ action: 'status' });
 export const registeredLogin = () => request<string | null>({ action: 'registration' });
 export const currentIdentity = () => request<Identity | null>({ action: 'identity' });
-export const signIn = (login: string, password: string) =>
-    request<boolean>({ action: 'signin', login, password });
+export const signIn = (login: string, password: string, rememberLogin?: boolean) =>
+    request<boolean>({ action: 'signin', login, password, rememberLogin });
 export const savePreferences = (preferences: Preferences) =>
     request<boolean>({ ...preferences, action: 'preferences' });
 export const saveLanguage = (language: Language) =>
@@ -51,7 +51,18 @@ export const signUp = (
     password: string,
     language: Language,
     proofs: ContactProofs,
-) => request<boolean>({ action: 'signup', name, login, phone, password, language, ...proofs });
+    industry?: string,
+) =>
+    request<boolean>({
+        action: 'signup',
+        industry,
+        name,
+        login,
+        phone,
+        password,
+        language,
+        ...proofs,
+    });
 export const saveUser = (change: UserChange) => request<string>(change);
 export type ListedUser = Identity & { phone: string | null };
 export type DirectoryRow = (
@@ -81,7 +92,7 @@ export function setupAdmin(
 export async function signOut(_identity: Identity) {
     try {
         await request({ action: 'logout' });
-        location.replace('/login');
+        location.replace('/admin/login');
     } catch {
         alert('Sign out failed. Check the connection and retry.');
     }

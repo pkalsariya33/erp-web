@@ -26,10 +26,10 @@ self.addEventListener('fetch', (event) => {
 
     const navigation =
         request.mode === 'navigate' &&
-        /^\/(customers|invoices|users|backup|settings|login|signin|signup|forgot-password|verify-otp)?\/?$/.test(
+        /^\/admin(?:\/(customers|invoices|users|backup|settings|login|signin|signup|forgot-password|verify-otp))?\/?$/.test(
             url.pathname,
         );
-    const path = navigation ? '/' : url.pathname;
+    const path = navigation ? '/admin' : url.pathname;
 
     if (!assets.includes(path) || request.headers.has('rsc')) return;
     event.respondWith(

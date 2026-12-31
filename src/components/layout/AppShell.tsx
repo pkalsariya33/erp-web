@@ -1,4 +1,5 @@
 'use client';
+import { SiteNav } from './SiteNav';
 import { SearchSelect } from '@/components/common/SearchSelect';
 
 import { useEffect, useState } from 'react';
@@ -11,15 +12,28 @@ import { initialize } from '@/lib/db';
 import { AppContent } from '@/components/AppContent';
 import { useBookSync } from '@/lib/sync/useBookSync';
 
+import { VerificationPage } from '../auth/VerificationPage';
 import { ForgotPasswordPage } from '../auth/ForgotPasswordPage';
 import { LoginPage } from '../auth/LoginPage';
 import { currentIdentity, signOut, type Identity } from '@/lib/localAuth';
 import { SettingsPage, settingsTitle, usePreferences } from './SettingsPage';
 import { LogOut, Settings } from 'lucide-react';
-const userRoutes = ['/', '/customers', '/invoices', '/backup', '/settings'];
-const adminRoutes = ['/', '/users', '/backup', '/settings'];
+const userRoutes = [
+    '/admin',
+    '/admin/customers',
+    '/admin/invoices',
+    '/admin/backup',
+    '/admin/settings',
+];
+const adminRoutes = ['/admin', '/admin/users', '/admin/backup', '/admin/settings'];
 const routesFor = (role: Identity['role']) => (role === 'admin' ? adminRoutes : userRoutes);
-const authPaths = ['/login', '/signin', '/signup', '/forgot-password', '/verify-otp'];
+const authPaths = [
+    '/admin/login',
+    '/admin/signin',
+    '/admin/signup',
+    '/admin/forgot-password',
+    '/admin/verify-otp',
+];
 export function AppShell() {
     const [identity, setIdentity] = useState<Identity | null>(null);
     const { language, setSignupLanguage } = usePreferences(identity);
@@ -28,7 +42,7 @@ export function AppShell() {
         document.documentElement.lang = language;
         document.title = brandName[language] + ' | ' + tagline[language];
     }, [language]);
-    const [route, setRoute] = useState('/');
+    const [route, setRoute] = useState('/admin');
     const [startup, setStartup] = useState<'loading' | 'ready' | 'error'>('loading');
     const [startupError, setStartupError] = useState('');
     const admin = identity?.role === 'admin';
@@ -43,12 +57,12 @@ export function AppShell() {
                 if (account) {
                     await initialize(account.role === 'user' ? account.id : undefined);
                     if (!routesFor(account.role).includes(location.pathname)) {
-                        history.replaceState({}, '', '/');
-                        setRoute('/');
+                        history.replaceState({}, '', '/admin');
+                        setRoute('/admin');
                     }
                 } else if (!account && !authPaths.includes(location.pathname)) {
-                    history.replaceState({}, '', '/login');
-                    setRoute('/login');
+                    history.replaceState({}, '', '/admin/login');
+                    setRoute('/admin/login');
                 }
                 setIdentity(account);
             })
@@ -85,7 +99,7 @@ export function AppShell() {
                     return;
                 }
             } catch {}
-            location.replace('/login');
+            location.replace('/admin/login');
         };
         const timer = setInterval(verify, 30000);
         addEventListener('storage', verify);
@@ -139,17 +153,20 @@ export function AppShell() {
     if (!identity)
         return (
             <LanguageContext.Provider value={language}>
-                {route === '/forgot-password' || route === '/verify-otp' ? (
+                <SiteNav />
+                {route === '/admin/verify-otp' ? (
+                    <VerificationPage />
+                ) : route === '/admin/forgot-password' ? (
                     <ForgotPasswordPage />
                 ) : (
-                    <LoginPage signup={route === '/signup'} picker={languagePicker} />
+                    <LoginPage signup={route === '/admin/signup'} picker={languagePicker} />
                 )}
             </LanguageContext.Provider>
         );
     const logout = language === 'gu' ? 'સાઇન આઉટ' : language === 'hi' ? 'साइन आउट' : 'Sign out';
     const routes = routesFor(identity.role);
     const visibleMenu = menuItems.filter(({ path }) => routes.includes(path));
-    const activeRoute = routes.includes(route) ? route : '/';
+    const activeRoute = routes.includes(route) ? route : '/admin';
     const go = (path: string) => {
         navigateClientSide(path);
         window.scrollTo({ top: 0, behavior: 'instant' });
@@ -179,7 +196,7 @@ export function AppShell() {
                             </a>
                         ))}
                     </nav>
-                    <nav className="app-tabs d-lg-none">
+                    <nav className="app-tabs d-lg-none" aria-label="Workspace">
                         {visibleMenu.map(({ path, icon: Icon, label }) => (
                             <a
                                 key={path}
@@ -191,9 +208,20 @@ export function AppShell() {
                                 }}
                             >
                                 <Icon size={21} />
-                                {t(label)}
+                                <span>{path === '/admin/customers' ? t('ગ્રાહકો') : t(label)}</span>
                             </a>
                         ))}
+                        <a
+                            href="/admin/settings"
+                            aria-current={activeRoute === '/admin/settings' ? 'page' : undefined}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                go('/admin/settings');
+                            }}
+                        >
+                            <Settings size={21} />
+                            <span>{settingsTitle[language]}</span>
+                        </a>
                     </nav>
                 </aside>
                 <main className="main flex-fill">
@@ -207,10 +235,10 @@ export function AppShell() {
                         <span className="login-name">{identity.name}</span>
                         <button
                             type="button"
-                            className="btn secondary settings-button"
+                            className="btn secondary settings-button d-none d-lg-flex"
                             title={settingsTitle[language]}
                             aria-label={settingsTitle[language]}
-                            onClick={() => go('/settings')}
+                            onClick={() => go('/admin/settings')}
                         >
                             <Settings size={18} />
                         </button>
@@ -225,7 +253,7 @@ export function AppShell() {
                         </button>
                     </header>
                     <section className="content w-100 mx-auto">
-                        {activeRoute === '/settings' ? (
+                        {activeRoute === '/admin/settings' ? (
                             <SettingsPage
                                 identity={identity}
                                 onSave={(prefs) => setIdentity({ ...identity, ...prefs })}

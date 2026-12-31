@@ -416,7 +416,7 @@ export function UsersPage() {
                                                     aria-label={t('ઇન્વૉઇસ') + ' ' + user.login}
                                                     onClick={() =>
                                                         location.assign(
-                                                            '/invoices?user=' +
+                                                            '/admin/invoices?user=' +
                                                                 encodeURIComponent(user.id),
                                                         )
                                                     }

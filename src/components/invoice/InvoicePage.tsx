@@ -236,7 +236,7 @@ export function InvoicePrintPage({ admin }: { admin: boolean }) {
     if (!list || !party) return <div className="startup-spinner" role="status" />;
     if ((customerId && !party.customer) || (userId && !party.user))
         return (
-            <a className="btn" href="/invoices">
+            <a className="btn" href="/admin/invoices">
                 {t('Saved invoices', 'સાચવેલા ઇન્વૉઇસ', 'सहेजे गए इनवॉइस')}
             </a>
         );
@@ -315,14 +315,16 @@ function InvoiceWorkspace({
                     }
                     cancel={() => {
                         if (current) setEdit(undefined);
-                        else location.assign(user ? '/users' : '/customers');
+                        else location.assign(user ? '/admin/users' : '/admin/customers');
                     }}
                     done={(saved) => {
                         if (
                             (customer && customer.id !== saved.customerId) ||
                             (user && user.id !== saved.userId)
                         ) {
-                            location.replace('/invoices?invoice=' + encodeURIComponent(saved.id));
+                            location.replace(
+                                '/admin/invoices?invoice=' + encodeURIComponent(saved.id),
+                            );
                             return;
                         }
                         choose(saved.id);
@@ -347,7 +349,7 @@ function InvoiceWorkspace({
                                 {t('Edit', 'ફેરફાર', 'संपादन')}
                             </button>
                             {(customer || user) && (
-                                <a className="btn secondary" href="/invoices">
+                                <a className="btn secondary" href="/admin/invoices">
                                     {t('All invoices', 'બધા ઇન્વૉઇસ', 'सभी इनवॉइस')}
                                 </a>
                             )}
@@ -355,7 +357,7 @@ function InvoiceWorkspace({
                     }
                 />
             ) : (
-                <a className="btn" href="/invoices">
+                <a className="btn" href="/admin/invoices">
                     {t('Saved invoices', 'સાચવેલા ઇન્વૉઇસ', 'सहेजे गए इनवॉइस')}
                 </a>
             )}

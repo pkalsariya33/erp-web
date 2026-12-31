@@ -195,7 +195,7 @@ export function CustomersPage() {
                             type="button"
                             className="btn secondary ms-auto"
                             onClick={() => {
-                                location.assign('/invoices');
+                                location.assign('/admin/invoices');
                             }}
                         >
                             <FileText size={16} /> {t('સાચવેલા ઇન્વૉઇસ')} ({invoices.length})
@@ -355,7 +355,7 @@ export function CustomersPage() {
                                                 aria-label={t('ઇન્વૉઇસ')}
                                                 onClick={() => {
                                                     location.assign(
-                                                        '/invoices?customer=' +
+                                                        '/admin/invoices?customer=' +
                                                             encodeURIComponent(row.id),
                                                     );
                                                 }}

@@ -49,6 +49,7 @@ const translations: Record<string, [string, string]> = {
     'ફોર્મ સાફ કરો': ['फ़ॉर्म साफ़ करें', 'Clear form'],
     બંધ: ['बंद करें', 'Close'],
     'નવા ગ્રાહક': ['नया ग्राहक', 'Add customer'],
+    ગ્રાહકો: ['ग्राहक', 'Customers'],
     'ગ્રાહક વિગતો': ['ग्राहक विवरण', 'Customer Details'],
     'તારીખ અને સમય': ['दिनांक और समय', 'Date & time'],
     'પ્રોડક્ટનું નામ': ['उत्पाद का नाम', 'Product name'],
